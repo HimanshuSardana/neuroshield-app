@@ -141,7 +141,7 @@ export default function MainIndex() {
                     marginBottom: 12,
                   }}
                 >
-                  <item.icon size={24} color={item.iconColor} variant="Bulk" />
+                  <MaterialCommunityIcons name={item.icon} size={24} color={item.iconColor} />
                 </View>
                 <Text style={{ fontSize: 13, fontWeight: "500", color: "#404040", textAlign: "center" }}>
                   {item.label}

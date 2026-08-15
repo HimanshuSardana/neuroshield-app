@@ -41,9 +41,9 @@ const SLIDES = [
       "Simply wear the device. Our AI reads your\nbrainwaves and gives you clear, actionable\nresults — in your language.",
     variant: "steps" as const,
     steps: [
-      { icon: Bluetooth, label: "Wear" },
-      { icon: Flash, label: "Connect" },
-      { icon: Discover, label: "Understand" },
+      { icon: "bluetooth" as const, label: "Wear" },
+      { icon: "flash" as const, label: "Connect" },
+      { icon: "compass" as const, label: "Understand" },
     ],
   },
   {
@@ -67,13 +67,13 @@ const SLIDES = [
 
 function RoleCard({
   selected,
-  icon: Icon,
+  icon,
   title,
   subtitle,
   onPress,
 }: {
   selected: boolean;
-  icon: typeof User;
+  icon: string;
   title: string;
   subtitle: string;
   onPress: () => void;
@@ -103,7 +103,7 @@ function RoleCard({
           selected ? s.roleIconBgSelected : s.roleIconBgDefault,
         ]}
       >
-        <Icon size={28} color={selected ? "#0D9488" : "#A3A3A3"} />
+        <MaterialCommunityIcons name={icon} size={28} color={selected ? "#0D9488" : "#A3A3A3"} />
       </View>
 
       {/* text */}
@@ -176,12 +176,11 @@ export default function OnboardingScreen() {
       <View style={[s.slideBody, { justifyContent: "center" }]}>
         <View style={s.stepsRow}>
           {steps.map((st, i) => {
-            const Icon = st.icon;
             return (
               <React.Fragment key={st.label}>
                 <View style={{ alignItems: "center" }}>
                   <View style={s.stepCircle}>
-                    <Icon size={30} color="#0D9488" />
+                    <MaterialCommunityIcons name={st.icon} size={30} color="#0D9488" />
                   </View>
                   <Text style={{ fontSize: 13, fontWeight: "500", color: "#404040", marginTop: 10 }}>
                     {st.label}
@@ -202,14 +201,14 @@ export default function OnboardingScreen() {
     <View style={[s.slideBody, { justifyContent: "center" }]}>
       <RoleCard
         selected={role === "patient"}
-        icon={User}
+        icon="account"
         title="I'm a Patient"
         subtitle="Track my own brain health"
         onPress={() => selectRole("patient")}
       />
       <RoleCard
         selected={role === "caregiver"}
-        icon={People}
+        icon="account-group"
         title="I'm a Caregiver"
         subtitle="Monitor someone I care for"
         onPress={() => selectRole("caregiver")}
