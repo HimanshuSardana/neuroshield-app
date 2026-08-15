@@ -183,12 +183,11 @@ export default function PairScreen() {
           return;
         }
 
-        if (device) {
-          console.log("Found device:", {
+        if (device && isNeuroShield(device)) {
+          console.log("Found NeuroShield device:", {
             name: device.name,
             id: device.id,
             manufacturerData: device.manufacturerData,
-            isNeuroShield: isNeuroShield(device),
           });
 
           setDevices((prev) => {
