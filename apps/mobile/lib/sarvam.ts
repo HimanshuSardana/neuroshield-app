@@ -45,7 +45,6 @@ export async function speechToText(
 
     const text = await res.text();
 
-    // Check if response is HTML (ngrok browser warning)
     if (text.startsWith("<!DOCTYPE") || text.startsWith("<html")) {
       return { error: "Server returned HTML instead of JSON. Check if backend is running." };
     }
@@ -103,7 +102,70 @@ export async function textToSpeech(
   }
 }
 
-// ── Chat ─────────────────────────────────────────────────
+// ── Chat Streaming via XMLHttpRequest ────────────────────
+
+export function streamChat(
+  message: string,
+  language: string,
+  onChunk: (text: string) => void,
+  onDone: () => void,
+  onError: (error: string) => void
+): () => void {
+  const xhr = new XMLHttpRequest();
+  let buffer = "";
+  let aborted = false;
+
+  xhr.open("POST", `${API_BASE}/voice/chat`, true);
+  xhr.setRequestHeader("Content-Type", "application/json");
+  xhr.setRequestHeader("ngrok-skip-browser-warning", "true");
+
+  xhr.onprogress = () => {
+    if (aborted) return;
+
+    const newData = xhr.responseText.substring(buffer.length);
+    buffer = xhr.responseText;
+
+    // Process SSE lines
+    const lines = newData.split("\n");
+    for (const line of lines) {
+      if (line.startsWith("data: ")) {
+        const data = line.slice(6).trim();
+        if (data === "[DONE]") {
+          onDone();
+          return;
+        }
+        try {
+          const parsed = JSON.parse(data);
+          if (parsed.choices?.[0]?.delta?.content) {
+            onChunk(parsed.choices[0].delta.content);
+          }
+        } catch {}
+      }
+    }
+  };
+
+  xhr.onload = () => {
+    if (!aborted) onDone();
+  };
+
+  xhr.onerror = () => {
+    if (!aborted) onError("Stream connection error");
+  };
+
+  xhr.send(JSON.stringify({
+    message,
+    language_code: language,
+    stream: true,
+  }));
+
+  // Return cleanup function
+  return () => {
+    aborted = true;
+    xhr.abort();
+  };
+}
+
+// ── Chat (Non-streaming) ─────────────────────────────────
 
 export async function generateResponse(
   message: string,
@@ -123,7 +185,18 @@ export async function generateResponse(
       }),
     });
 
-    const data = await res.json();
+    const text = await res.text();
+
+    if (text.startsWith("<!DOCTYPE") || text.startsWith("<html")) {
+      return { error: "Server returned HTML instead of JSON." };
+    }
+
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      return { error: `Invalid response: ${text.substring(0, 100)}` };
+    }
 
     if (!res.ok) {
       return { error: data.error || "Chat failed" };

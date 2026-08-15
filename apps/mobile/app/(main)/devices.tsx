@@ -20,7 +20,7 @@ import {
 import Microphone from "iconsax-react-native/dist/cjs/Microphone";
 import MicrophoneSlash from "iconsax-react-native/dist/cjs/MicrophoneSlash";
 import { useLanguage } from "../../context/LanguageContext";
-import { speechToText, textToSpeech, generateResponse, LANGUAGES } from "../../lib/sarvam";
+import { speechToText, textToSpeech, streamChat, LANGUAGES } from "../../lib/sarvam";
 
 type AgentState = "idle" | "recording" | "processing" | "speaking";
 
@@ -45,6 +45,7 @@ export default function NeuroScreen() {
   const playerRef = useRef<AudioPlayer | null>(null);
   const preparedRef = useRef(false);
   const isPlayingRef = useRef(false);
+  const streamCleanupRef = useRef<(() => void) | null>(null);
 
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(recorder);
@@ -109,6 +110,7 @@ export default function NeuroScreen() {
           if (isPlayingRef.current) {
             clearInterval(checkReady);
             isPlayingRef.current = false;
+            try { player.remove(); } catch (e) {}
             playerRef.current = null;
             setState("idle");
             resolve();
@@ -188,37 +190,59 @@ export default function NeuroScreen() {
       // Stream response
       setState("speaking");
       const agentMessageId = (Date.now() + 1).toString();
-      // Get AI response
-      const responseResult = await generateResponse(userText, language);
 
-      if (responseResult.error) {
-        Alert.alert("Error", responseResult.error);
-        setState("idle");
-        return;
-      }
-
-      const responseText = responseResult.text || "I'm not sure how to respond.";
-
-      // Add agent message
+      // Add empty agent message
       setMessages((prev) => [
         ...prev,
-        { id: agentMessageId, role: "agent", text: responseText },
+        { id: agentMessageId, role: "agent", text: "" },
       ]);
 
-      // TTS
-      const ttsResult = await textToSpeech(responseText, language);
+      let responseText = "";
 
-      if (ttsResult.error) {
-        console.log("TTS Error:", ttsResult.error);
-        setState("idle");
-        return;
-      }
+      // Use streaming
+      streamCleanupRef.current = streamChat(
+        userText,
+        language,
+        // onChunk
+        (chunk) => {
+          responseText += chunk;
+          setMessages((prev) =>
+            prev.map((msg) =>
+              msg.id === agentMessageId ? { ...msg, text: responseText } : msg
+            )
+          );
+        },
+        // onDone
+        async () => {
+          streamCleanupRef.current = null;
 
-      if (ttsResult.audioUri) {
-        await playAudio(ttsResult.audioUri);
-      } else {
-        setState("idle");
-      }
+          if (!responseText) {
+            setState("idle");
+            return;
+          }
+
+          // TTS
+          const ttsResult = await textToSpeech(responseText, language);
+
+          if (ttsResult.error) {
+            console.log("TTS Error:", ttsResult.error);
+            setState("idle");
+            return;
+          }
+
+          if (ttsResult.audioUri) {
+            await playAudio(ttsResult.audioUri);
+          } else {
+            setState("idle");
+          }
+        },
+        // onError
+        (error) => {
+          streamCleanupRef.current = null;
+          Alert.alert("Error", error);
+          setState("idle");
+        }
+      );
     } catch (err) {
       console.log("Error:", err);
       Alert.alert("Error", "Something went wrong.");
@@ -227,6 +251,12 @@ export default function NeuroScreen() {
   }, [language, recorder, recorderState]);
 
   const handlePressIn = () => {
+    // Stop current streaming
+    if (streamCleanupRef.current) {
+      streamCleanupRef.current();
+      streamCleanupRef.current = null;
+    }
+
     // Stop current playback
     if (state === "speaking" && isPlayingRef.current) {
       isPlayingRef.current = false;
