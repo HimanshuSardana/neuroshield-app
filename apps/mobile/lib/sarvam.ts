@@ -43,7 +43,19 @@ export async function speechToText(
       }),
     });
 
-    const data = await res.json();
+    const text = await res.text();
+
+    // Check if response is HTML (ngrok browser warning)
+    if (text.startsWith("<!DOCTYPE") || text.startsWith("<html")) {
+      return { error: "Server returned HTML instead of JSON. Check if backend is running." };
+    }
+
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      return { error: `Invalid response: ${text.substring(0, 100)}` };
+    }
 
     if (!res.ok) {
       return { error: data.error || "STT failed" };
