@@ -1,4 +1,4 @@
-const API_BASE = "http://localhost:3001";
+const API_BASE = "http://10.185.238.156:3001";
 
 // TODO: Use ngrok URL for development
 // const API_BASE = "https://02e8-2409-40d1-b-ce02-26d8-bb6e-a098-9db6.ngrok-free.app";
