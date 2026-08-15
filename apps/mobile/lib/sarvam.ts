@@ -1,4 +1,4 @@
-import { readAsStringAsync, EncodingType } from "expo-file-system/legacy";
+import { readAsStringAsync, writeAsStringAsync, EncodingType, cacheDirectory } from "expo-file-system/legacy";
 
 const API_BASE = "https://02e8-2409-40d1-b-ce02-26d8-bb6e-a098-9db6.ngrok-free.app";
 
@@ -80,8 +80,12 @@ export async function textToSpeech(
     if (!res.ok) {
       return { error: data.error || "TTS failed" };
     }
-
-    return { audioUri: `data:audio/wav;base64,${data.audio_base64}` };
+    // Save base64 to temp file for playback
+    const filePath = `${cacheDirectory}tts_${Date.now()}.wav`;
+    await writeAsStringAsync(filePath, data.audio_base64, {
+      encoding: EncodingType.Base64,
+    });
+    return { audioUri: filePath };
   } catch (err: any) {
     return { error: err.message || "Network error" };
   }
