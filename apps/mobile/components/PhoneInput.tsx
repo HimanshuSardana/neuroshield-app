@@ -1,12 +1,16 @@
-import React, { useState, useCallback, useMemo, useRef } from "react";
+import React, { useState, useCallback, useMemo, useRef, useEffect } from "react";
 import {
   View,
   Text,
   TextInput,
   Pressable,
   FlatList,
+  Modal,
+  Animated,
+  PanResponder,
+  Dimensions,
+  Keyboard,
 } from "react-native";
-import BottomSheet, { BottomSheetBackdrop, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 
 export interface Country {
   code: string;
@@ -55,6 +59,10 @@ const COUNTRIES: Country[] = [
   { code: "TR", name: "Turkey", dialCode: "+90", flag: "🇹🇷" },
 ];
 
+const { height: SCREEN_H } = Dimensions.get("window");
+const SHEET_HEIGHT = SCREEN_H * 0.7;
+const CLOSE_THRESHOLD = 100;
+
 interface PhoneInputProps {
   value: string;
   onChangeText: (text: string) => void;
@@ -70,66 +78,100 @@ export default function PhoneInput({
 }: PhoneInputProps) {
   const [selectedCountry, setSelectedCountry] = useState<Country>(COUNTRIES[0]);
   const [search, setSearch] = useState("");
-  const bottomSheetRef = useRef<BottomSheet>(null);
+  const [visible, setVisible] = useState(false);
 
-  // Extract the number part (without country code)
+  const translateY = useRef(new Animated.Value(SHEET_HEIGHT)).current;
+  const backdropOpacity = useRef(new Animated.Value(0)).current;
+
   const numberPart = value.replace(selectedCountry.dialCode, "").replace(/^\s+/, "");
 
   const handleNumberChange = (text: string) => {
-    // Only allow digits and spaces
     const cleaned = text.replace(/[^0-9\s]/g, "");
     onChangeText(selectedCountry.dialCode + cleaned);
   };
 
+  const openSheet = () => {
+    Keyboard.dismiss();
+    setVisible(true);
+    translateY.setValue(SHEET_HEIGHT);
+    backdropOpacity.setValue(0);
+    Animated.parallel([
+      Animated.spring(translateY, {
+        toValue: 0,
+        useNativeDriver: true,
+        damping: 20,
+        stiffness: 200,
+      }),
+      Animated.timing(backdropOpacity, {
+        toValue: 1,
+        duration: 250,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  };
+
+  const closeSheet = useCallback(() => {
+    Animated.parallel([
+      Animated.timing(translateY, {
+        toValue: SHEET_HEIGHT,
+        duration: 250,
+        useNativeDriver: true,
+      }),
+      Animated.timing(backdropOpacity, {
+        toValue: 0,
+        duration: 250,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      setVisible(false);
+      setSearch("");
+    });
+  }, [translateY, backdropOpacity]);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, gestureState) =>
+        Math.abs(gestureState.dy) > 5,
+      onPanResponderMove: (_, gestureState) => {
+        if (gestureState.dy > 0) {
+          translateY.setValue(gestureState.dy);
+        }
+      },
+      onPanResponderRelease: (_, gestureState) => {
+        if (gestureState.dy > CLOSE_THRESHOLD || gestureState.vy > 0.5) {
+          closeSheet();
+        } else {
+          Animated.spring(translateY, {
+            toValue: 0,
+            useNativeDriver: true,
+            damping: 20,
+            stiffness: 200,
+          }).start();
+        }
+      },
+    })
+  ).current;
+
   const handleCountrySelect = (country: Country) => {
     setSelectedCountry(country);
-    setSearch("");
-    // Re-format with new country code
     onChangeText(country.dialCode + numberPart);
-    bottomSheetRef.current?.close();
+    closeSheet();
   };
 
-  const handleOpenPicker = () => {
-    bottomSheetRef.current?.expand();
-  };
-
-  const handleClosePicker = useCallback(() => {
-    bottomSheetRef.current?.close();
-  }, []);
-
-  const handleSheetChanges = useCallback((index: number) => {
-    // Reset search when sheet is closed
-    if (index === -1) {
-      setSearch("");
-    }
-  }, []);
-
-  const filteredCountries = useMemo(() => 
-    COUNTRIES.filter(
-      (c) =>
-        c.name.toLowerCase().includes(search.toLowerCase()) ||
-        c.dialCode.includes(search) ||
-        c.code.toLowerCase().includes(search.toLowerCase())
-    ),
+  const filteredCountries = useMemo(
+    () =>
+      COUNTRIES.filter(
+        (c) =>
+          c.name.toLowerCase().includes(search.toLowerCase()) ||
+          c.dialCode.includes(search) ||
+          c.code.toLowerCase().includes(search.toLowerCase())
+      ),
     [search]
   );
 
-  const renderBackdrop = useCallback(
-    (props: any) => (
-      <BottomSheetBackdrop
-        {...props}
-        disappearsOnIndex={-1}
-        appearsOnIndex={0}
-        opacity={0.5}
-      />
-    ),
-    []
-  );
-
-  const snapPoints = useMemo(() => ["70%"], []);
-
   return (
-    <View>
+    <>
       {/* Phone Input */}
       <View
         style={{
@@ -141,9 +183,8 @@ export default function PhoneInput({
           overflow: "hidden",
         }}
       >
-        {/* Country Code Selector */}
         <Pressable
-          onPress={handleOpenPicker}
+          onPress={openSheet}
           style={{
             flexDirection: "row",
             alignItems: "center",
@@ -162,7 +203,6 @@ export default function PhoneInput({
           <Text style={{ fontSize: 10, color: "#737373", marginLeft: 4 }}>▼</Text>
         </Pressable>
 
-        {/* Phone Number Input */}
         <TextInput
           value={numberPart}
           onChangeText={handleNumberChange}
@@ -180,30 +220,45 @@ export default function PhoneInput({
         />
       </View>
 
-      {/* Bottom Sheet - Always mounted */}
-      <BottomSheet
-        ref={bottomSheetRef}
-        index={-1}
-        snapPoints={snapPoints}
-        onChange={handleSheetChanges}
-        enablePanDownToClose
-        enableHandlePanningGesture
-        backdropComponent={renderBackdrop}
-        backgroundStyle={{
-          backgroundColor: "#FFFFFF",
-          borderTopLeftRadius: 20,
-          borderTopRightRadius: 20,
-        }}
-        handleIndicatorStyle={{
-          backgroundColor: "#D1D5DB",
-          width: 40,
-        }}
-        handleStyle={{
-          paddingTop: 12,
-          paddingBottom: 8,
-        }}
-      >
-        <View style={{ flex: 1 }}>
+      {/* Bottom Sheet */}
+      <Modal visible={visible} transparent animationType="none" onRequestClose={closeSheet}>
+        {/* Backdrop */}
+        <Pressable style={{ flex: 1 }} onPress={closeSheet}>
+          <Animated.View
+            style={{
+              flex: 1,
+              backgroundColor: "rgba(0,0,0,0.5)",
+              opacity: backdropOpacity,
+            }}
+          />
+        </Pressable>
+
+        {/* Sheet */}
+        <Animated.View
+          style={{
+            position: "absolute",
+            bottom: 0,
+            left: 0,
+            right: 0,
+            height: SHEET_HEIGHT,
+            backgroundColor: "#FFFFFF",
+            borderTopLeftRadius: 20,
+            borderTopRightRadius: 20,
+            transform: [{ translateY }],
+          }}
+        >
+          {/* Handle */}
+          <View {...panResponder.panHandlers} style={{ alignItems: "center", paddingTop: 12, paddingBottom: 8 }}>
+            <View
+              style={{
+                width: 40,
+                height: 5,
+                borderRadius: 2.5,
+                backgroundColor: "#D1D5DB",
+              }}
+            />
+          </View>
+
           {/* Header */}
           <View
             style={{
@@ -217,7 +272,7 @@ export default function PhoneInput({
             <Text style={{ fontSize: 18, fontWeight: "600", color: "#262626" }}>
               Select Country
             </Text>
-            <Pressable onPress={handleClosePicker}>
+            <Pressable onPress={closeSheet}>
               <Text style={{ fontSize: 16, color: "#0D9488", fontWeight: "600" }}>
                 Done
               </Text>
@@ -226,7 +281,7 @@ export default function PhoneInput({
 
           {/* Search */}
           <View style={{ paddingHorizontal: 20, marginBottom: 12 }}>
-            <BottomSheetTextInput
+            <TextInput
               value={search}
               onChangeText={setSearch}
               placeholder="Search country..."
@@ -279,8 +334,8 @@ export default function PhoneInput({
               </View>
             }
           />
-        </View>
-      </BottomSheet>
-    </View>
+        </Animated.View>
+      </Modal>
+    </>
   );
 }
