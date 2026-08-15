@@ -130,9 +130,12 @@ export default function PhoneInput({
 
   const panResponder = useRef(
     PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: (_, gestureState) =>
-        Math.abs(gestureState.dy) > 5,
+      onStartShouldSetPanResponderCapture: () => true,
+      onMoveShouldSetPanResponderCapture: (_, gestureState) => {
+        return Math.abs(gestureState.dy) > 5 && Math.abs(gestureState.dy) > Math.abs(gestureState.dx);
+      },
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: () => false,
       onPanResponderMove: (_, gestureState) => {
         if (gestureState.dy > 0) {
           translateY.setValue(gestureState.dy);
@@ -247,8 +250,16 @@ export default function PhoneInput({
             transform: [{ translateY }],
           }}
         >
-          {/* Handle */}
-          <View {...panResponder.panHandlers} style={{ alignItems: "center", paddingTop: 12, paddingBottom: 8 }}>
+          {/* Draggable Handle Area */}
+          <View
+            {...panResponder.panHandlers}
+            style={{
+              paddingTop: 12,
+              paddingBottom: 16,
+              alignItems: "center",
+              backgroundColor: "#FFFFFF",
+            }}
+          >
             <View
               style={{
                 width: 40,
