@@ -191,78 +191,41 @@ const chatRoute = createRoute({
 
 app.openapi(chatRoute, async (c) => {
   const { message, language_code } = c.req.valid("json");
-  const lang = language_code.split("-")[0];
 
-  const responses: Record<string, string[]> = {
-    en: [
-      "I understand. How can I help you further?",
-      "That's interesting. Tell me more about that.",
-      "I'm here to help. What would you like to know?",
-      "Got it. Is there anything specific you'd like assistance with?",
-      "Thank you for sharing. Let me know if you need anything.",
-    ],
-    hi: [
-      "मैं समझ गया। मैं आपकी और कैसे मदद कर सकता हूं?",
-      "यह दिलचस्प है। मुझे इसके बारे में और बताएं।",
-      "मैं यहां मदद के लिए हूं। आप क्या जानना चाहेंगे?",
-      "समझ गया। क्या कोई विशेष बात है जिसमें मैं आपकी सहायता कर सकता हूं?",
-    ],
-    ta: [
-      "நான் புரிந்துகொண்டேன். நான் உங்களுக்கு எவ்வாறு உதவ முடியும்?",
-      "அது சுவாரஸ்யமானது. அதைப் பற்றி மேலும் கூறுங்கள்.",
-      "நான் உதவ இங்கே இருக்கிறேன். நீங்கள் என்ன அறிய விரும்புகிறீர்கள்?",
-    ],
-    te: [
-      "నేను అర్థం చేసుకున్నాను. నేను మీకు మరింత ఎలా సహాయం చేయగలను?",
-      "అది ఆసక్తికరంగా ఉంది. దాని గురించి మరింత చెప్పండి.",
-      "నేను సహాయం కోసం ఇక్కడ ఉన్నాను. మీరు ఏమి తెలుసుకోవాలనుకుంటున్నారు?",
-    ],
-    bn: [
-      "আমি বুঝেছি। আমি আপনাকে আরো কিভাবে সাহায্য করতে পারি?",
-      "এটি আকর্ষণীয়। এর সম্পর্কে আরো বলুন।",
-      "আমি সাহায্যের জন্য এখানে আছি। আপনি কী জানতে চান?",
-    ],
-    pa: [
-      "ਮੈਂ ਸਮਝ ਗਿਆ। ਮੈਂ ਤੁਹਾਡੀ ਕਿਵੇਂ ਹੋਰ ਮਦਦ ਕਰ ਸਕਦਾ ਹਾਂ?",
-      "ਇਹ ਦਿਲਚਸਪ ਹੈ। ਇਸ ਬਾਰੇ ਹੋਰ ਦੱਸੋ।",
-      "ਮੈਂ ਮਦਦ ਲਈ ਇੱਥੇ ਹਾਂ। ਤੁਸੀਂ ਕੀ ਜਾਣਨਾ ਚਾਹੁੰਦੇ ਹੋ?",
-    ],
-    mr: [
-      "मला समजले। मी तुम्हाला आणखी कशी मदत करू शकतो?",
-      "हे रोचक आहे। याबद्दल अधिक सांगा।",
-      "मी मदतीसाठी येथे आहे। तुम्हाला काय जाणून आहे?",
-    ],
-    gu: [
-      "હું સમજી ગયો। હું તમને વધુ કેવી રીતે મદદ કરી શકું?",
-      "આ રસપ્રદ છે। આ વિશે વધુ કહો।",
-      "હું મદદ માટે અહીં છું. તમે શું જાણવા માંગો છો?",
-    ],
-    kn: [
-      "ನಾನು ಅರ್ಥಮಾಡಿಕೊಂಡೆ. ನಾನು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಬಹುದು?",
-      "ಇದು ಆಸಕ್ತಿಕರವಾಗಿದೆ. ಇದರ ಬಗ್ಗೆ ಹೆಚ್ಚು ಹೇಳಿ.",
-      "ನಾನು ಸಹಾಯಕ್ಕಾಗಿ ಇಲ್ಲಿದ್ದೇನೆ. ನೀವು ಏನು ತಿಳಿಯಬೇಕು?",
-    ],
-    ml: [
-      "ഞാൻ മനസ്സിലാക്കി. ഞാൻ നിങ്ങളെ കൂടുതൽ എങ്ങനെ സഹായിക്കാം?",
-      "ഇത് രസകരമാണ്. ഇതിനെ കുറിച്ച് കൂടുതൽ പറയൂ.",
-      "ഞാൻ സഹായത്തിനായി ഇവിടെ ഉണ്ട്. നിങ്ങൾ എന്താണ് അറിയാൻ ആഗ്രഹിക്കുന്നത്?",
-    ],
-    or: [
-      "ମୁଁ ବୁଝିଲି। ମୁଁ ଆପଣଙ୍କୁ ଆଉ କିପରି ସାହାଯ୍ୟ କରିପାରିବି?",
-      "ଏହା ଆକର୍ଷଣୀୟ। ଏ ବିଷୟରେ ଆଉ କୁହନ୍ତୁ।",
-      "ମୁଁ ସାହାଯ୍ୟ ପାଇଁ ଏଠାରେ ଅଛି। ଆପଣ କ'ଣ ଜାଣିବାକୁ ଚାହୁଁଛନ୍ତି?",
-    ],
-    ne: [
-      "मलाई बुझियो। म तपाईंलाई अझै कसरी सहयोग गर्न सक्छु?",
-      "यो रोचक छ। यसबारे थप भन्नुहोस्।",
-      "म सहयोगको लागि यहाँ छु। तपाईंले के जान्न चाहनुहुन्छ?",
-    ],
-  };
+  try {
+    const res = await fetch(`${SARVAM_BASE}/v1/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${SARVAM_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "sarvam-105b",
+        messages: [
+          {
+            role: "system",
+            content: `You are a helpful healthcare AI assistant called NeuroShield. Respond in the same language the user speaks. Keep responses concise and helpful. Language code: ${language_code}`,
+          },
+          { role: "user", content: message },
+        ],
+        language_code: language_code,
+      }),
+    });
 
-  const langResponses = responses[lang] || responses.en;
-  const response = langResponses[Math.floor(Math.random() * langResponses.length)];
+    if (!res.ok) {
+      const err = await res.json();
+      console.error("[Chat Error]", err);
+      return c.json({ error: err.error?.message || "Chat failed" }, 500);
+    }
 
-  return c.json({ response });
+    const data = await res.json();
+    const response = data.choices[0]?.message?.content || "I'm not sure how to respond.";
+
+    return c.json({ response });
+  } catch (err: any) {
+    console.error("[Chat Error]", err);
+    return c.json({ error: err.message || "Network error" }, 500);
+  }
 });
 
 export default app;
