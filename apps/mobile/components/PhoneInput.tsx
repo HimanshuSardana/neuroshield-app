@@ -7,7 +7,6 @@ import {
   FlatList,
 } from "react-native";
 import BottomSheet, { BottomSheetBackdrop, BottomSheetTextInput } from "@gorhom/bottom-sheet";
-import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 export interface Country {
   code: string;
@@ -70,7 +69,6 @@ export default function PhoneInput({
   autoFocus,
 }: PhoneInputProps) {
   const [selectedCountry, setSelectedCountry] = useState<Country>(COUNTRIES[0]);
-  const [showPicker, setShowPicker] = useState(false);
   const [search, setSearch] = useState("");
   const bottomSheetRef = useRef<BottomSheet>(null);
 
@@ -92,17 +90,19 @@ export default function PhoneInput({
   };
 
   const handleOpenPicker = () => {
-    setShowPicker(true);
     bottomSheetRef.current?.expand();
   };
 
-  const handleClosePicker = () => {
+  const handleClosePicker = useCallback(() => {
     bottomSheetRef.current?.close();
-    setTimeout(() => {
-      setShowPicker(false);
+  }, []);
+
+  const handleSheetChanges = useCallback((index: number) => {
+    // Reset search when sheet is closed
+    if (index === -1) {
       setSearch("");
-    }, 300);
-  };
+    }
+  }, []);
 
   const filteredCountries = useMemo(() => 
     COUNTRIES.filter(
@@ -180,107 +180,107 @@ export default function PhoneInput({
         />
       </View>
 
-      {/* Bottom Sheet */}
-      {showPicker && (
-        <BottomSheet
-          ref={bottomSheetRef}
-          index={0}
-          snapPoints={snapPoints}
-          onClose={handleClosePicker}
-          enablePanDownToClose
-          backdropComponent={renderBackdrop}
-          backgroundStyle={{
-            backgroundColor: "#FFFFFF",
-            borderTopLeftRadius: 20,
-            borderTopRightRadius: 20,
-          }}
-          handleIndicatorStyle={{
-            backgroundColor: "#D1D5DB",
-            width: 40,
-          }}
-          handleStyle={{
-            paddingTop: 12,
-          }}
-        >
-          <View style={{ flex: 1 }}>
-            {/* Header */}
-            <View
-              style={{
-                flexDirection: "row",
-                justifyContent: "space-between",
-                alignItems: "center",
-                paddingHorizontal: 20,
-                marginBottom: 16,
-              }}
-            >
-              <Text style={{ fontSize: 18, fontWeight: "600", color: "#262626" }}>
-                Select Country
+      {/* Bottom Sheet - Always mounted */}
+      <BottomSheet
+        ref={bottomSheetRef}
+        index={-1}
+        snapPoints={snapPoints}
+        onChange={handleSheetChanges}
+        enablePanDownToClose
+        enableHandlePanningGesture
+        backdropComponent={renderBackdrop}
+        backgroundStyle={{
+          backgroundColor: "#FFFFFF",
+          borderTopLeftRadius: 20,
+          borderTopRightRadius: 20,
+        }}
+        handleIndicatorStyle={{
+          backgroundColor: "#D1D5DB",
+          width: 40,
+        }}
+        handleStyle={{
+          paddingTop: 12,
+          paddingBottom: 8,
+        }}
+      >
+        <View style={{ flex: 1 }}>
+          {/* Header */}
+          <View
+            style={{
+              flexDirection: "row",
+              justifyContent: "space-between",
+              alignItems: "center",
+              paddingHorizontal: 20,
+              marginBottom: 16,
+            }}
+          >
+            <Text style={{ fontSize: 18, fontWeight: "600", color: "#262626" }}>
+              Select Country
+            </Text>
+            <Pressable onPress={handleClosePicker}>
+              <Text style={{ fontSize: 16, color: "#0D9488", fontWeight: "600" }}>
+                Done
               </Text>
-              <Pressable onPress={handleClosePicker}>
-                <Text style={{ fontSize: 16, color: "#0D9488", fontWeight: "600" }}>
-                  Done
-                </Text>
-              </Pressable>
-            </View>
+            </Pressable>
+          </View>
 
-            {/* Search */}
-            <View style={{ paddingHorizontal: 20, marginBottom: 12 }}>
-              <BottomSheetTextInput
-                value={search}
-                onChangeText={setSearch}
-                placeholder="Search country..."
-                placeholderTextColor="#A3A3A3"
-                style={{
-                  backgroundColor: "#F5F5F5",
-                  borderRadius: 10,
-                  paddingHorizontal: 16,
-                  paddingVertical: 12,
-                  fontSize: 16,
-                  color: "#262626",
-                }}
-              />
-            </View>
-
-            {/* Country List */}
-            <FlatList
-              data={filteredCountries}
-              keyExtractor={(item) => item.code}
-              renderItem={({ item }) => (
-                <Pressable
-                  onPress={() => handleCountrySelect(item)}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    paddingHorizontal: 20,
-                    paddingVertical: 14,
-                    borderBottomWidth: 1,
-                    borderBottomColor: "#F5F5F5",
-                    backgroundColor: selectedCountry.code === item.code ? "#F0FDFA" : "#FFFFFF",
-                  }}
-                >
-                  <Text style={{ fontSize: 28, marginRight: 14 }}>{item.flag}</Text>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 16, fontWeight: "500", color: "#262626" }}>
-                      {item.name}
-                    </Text>
-                  </View>
-                  <Text style={{ fontSize: 16, color: "#737373", fontWeight: "500" }}>
-                    {item.dialCode}
-                  </Text>
-                  {selectedCountry.code === item.code && (
-                    <Text style={{ fontSize: 18, color: "#0D9488", marginLeft: 10 }}>✓</Text>
-                  )}
-                </Pressable>
-              )}
-              ListEmptyComponent={
-                <View style={{ padding: 40, alignItems: "center" }}>
-                  <Text style={{ fontSize: 16, color: "#737373" }}>No countries found</Text>
-                </View>
-              }
+          {/* Search */}
+          <View style={{ paddingHorizontal: 20, marginBottom: 12 }}>
+            <BottomSheetTextInput
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Search country..."
+              placeholderTextColor="#A3A3A3"
+              style={{
+                backgroundColor: "#F5F5F5",
+                borderRadius: 10,
+                paddingHorizontal: 16,
+                paddingVertical: 12,
+                fontSize: 16,
+                color: "#262626",
+              }}
             />
           </View>
-        </BottomSheet>
-      )}
+
+          {/* Country List */}
+          <FlatList
+            data={filteredCountries}
+            keyExtractor={(item) => item.code}
+            renderItem={({ item }) => (
+              <Pressable
+                onPress={() => handleCountrySelect(item)}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  paddingHorizontal: 20,
+                  paddingVertical: 14,
+                  borderBottomWidth: 1,
+                  borderBottomColor: "#F5F5F5",
+                  backgroundColor: selectedCountry.code === item.code ? "#F0FDFA" : "#FFFFFF",
+                }}
+              >
+                <Text style={{ fontSize: 28, marginRight: 14 }}>{item.flag}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 16, fontWeight: "500", color: "#262626" }}>
+                    {item.name}
+                  </Text>
+                </View>
+                <Text style={{ fontSize: 16, color: "#737373", fontWeight: "500" }}>
+                  {item.dialCode}
+                </Text>
+                {selectedCountry.code === item.code && (
+                  <Text style={{ fontSize: 18, color: "#0D9488", marginLeft: 10 }}>✓</Text>
+                )}
+              </Pressable>
+            )}
+            ListEmptyComponent={
+              <View style={{ padding: 40, alignItems: "center" }}>
+                <Text style={{ fontSize: 16, color: "#737373" }}>No countries found</Text>
+              </View>
+            }
+          />
+        </View>
+      </BottomSheet>
     </View>
   );
 }
