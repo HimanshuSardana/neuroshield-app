@@ -42,6 +42,7 @@ export default function NeuroScreen() {
 
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const playerRef = useRef<any>(null);
+  const preparedRef = useRef(false);
 
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(recorder);
@@ -76,7 +77,12 @@ export default function NeuroScreen() {
         return;
       }
 
-      await recorder.prepareToRecordAsync();
+      // Only prepare if not already prepared and not recording
+      if (!preparedRef.current && !recorderState.isRecording) {
+        await recorder.prepareToRecordAsync();
+        preparedRef.current = true;
+      }
+
       recorder.record();
       setState("recording");
       startPulse();
@@ -84,12 +90,12 @@ export default function NeuroScreen() {
       console.log("Recording error:", err);
       Alert.alert("Error", "Failed to start recording.");
     }
-  }, [recorder]);
+  }, [recorder, recorderState]);
 
   const stopRecording = useCallback(async () => {
     stopPulse();
 
-    if (!recorderState.canRecord) {
+    if (!recorderState.isRecording) {
       setState("idle");
       return;
     }
@@ -97,15 +103,16 @@ export default function NeuroScreen() {
     setState("processing");
 
     try {
-      await recorder.stopAsync();
+      await recorder.stop();
       const uri = recorder.uri;
+      preparedRef.current = false;
 
       if (!uri) {
         setState("idle");
         return;
       }
 
-      // Transcribe with Sarvam STT
+      // Transcribe with backend STT
       const sttResult = await speechToText(uri, language);
 
       if (sttResult.error) {
@@ -124,7 +131,7 @@ export default function NeuroScreen() {
       };
       setMessages((prev) => [...prev, userMessage]);
 
-      // Generate response
+      // Generate response via backend
       const responseResult = await generateResponse(userText, language);
       const responseText = responseResult.text || "I'm not sure how to respond.";
 
@@ -136,7 +143,7 @@ export default function NeuroScreen() {
       };
       setMessages((prev) => [...prev, agentMessage]);
 
-      // Speak response with Sarvam TTS
+      // Speak response via backend TTS
       setState("speaking");
       const ttsResult = await textToSpeech(responseText, language);
 
@@ -158,8 +165,7 @@ export default function NeuroScreen() {
             clearInterval(checkPlayback);
             return;
           }
-          const status = playerRef.current;
-          if (status && !status.playing) {
+          if (!playerRef.current.playing) {
             clearInterval(checkPlayback);
             setState("idle");
             playerRef.current = null;
