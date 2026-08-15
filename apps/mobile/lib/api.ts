@@ -13,6 +13,7 @@ async function request<T>(
       ...options,
       headers: {
         "Content-Type": "application/json",
+        "ngrok-skip-browser-warning": "true",
         ...options.headers,
       },
     });
@@ -24,8 +25,9 @@ async function request<T>(
     }
 
     return { data: body };
-  } catch (err) {
-    return { error: "Network error. Please try again." };
+  } catch (err: any) {
+    console.log("[API Error]", err?.message || err);
+    return { error: err?.message || "Network error. Please try again." };
   }
 }
 
