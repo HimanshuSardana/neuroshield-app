@@ -1,5 +1,6 @@
 import { Stack } from "expo-router";
 import { View, ActivityIndicator } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { OnboardingProvider, useOnboarding } from "../context/OnboardingContext";
 import { AuthProvider, useAuth } from "../context/AuthContext";
 
@@ -20,10 +21,12 @@ function RootLayoutInner() {
 
 export default function RootLayout() {
   return (
-    <AuthProvider>
-      <OnboardingProvider>
-        <RootLayoutInner />
-      </OnboardingProvider>
-    </AuthProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <AuthProvider>
+        <OnboardingProvider>
+          <RootLayoutInner />
+        </OnboardingProvider>
+      </AuthProvider>
+    </GestureHandlerRootView>
   );
 }
