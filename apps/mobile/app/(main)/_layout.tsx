@@ -4,7 +4,6 @@ import { useEffect } from "react";
 import { View, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Home from "iconsax-react-native/dist/cjs/Home";
-import Document from "iconsax-react-native/dist/cjs/Document";
 import Graph from "iconsax-react-native/dist/cjs/Graph";
 import Setting from "iconsax-react-native/dist/cjs/Setting";
 import Bluetooth from "iconsax-react-native/dist/cjs/Bluetooth";
@@ -57,13 +56,6 @@ export default function MainLayout() {
         options={{
           title: "Dashboard",
           tabBarIcon: ({ color, focused }) => <TabIcon icon={Home} color={color} focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="records"
-        options={{
-          title: "Sessions",
-          tabBarIcon: ({ color, focused }) => <TabIcon icon={Document} color={color} focused={focused} />,
         }}
       />
       <Tabs.Screen
