@@ -1,0 +1,155 @@
+{
+  "dashboard": {
+    "title": "NeuroShield Voice API",
+    "description": "Monitor STT, Chat, and TTS latencies for the voice agent",
+    "tags": ["capstone", "voice", "backend"],
+    "panels": [
+      {
+        "title": "Request Rate (req/s)",
+        "type": "timeseries",
+        "query": {
+          "builder": {
+            "queryType": "builder",
+            "queryData": {
+              "dataSource": "traces",
+              "compositeQuery": {
+                "queryType": "prometheus",
+                promQueries: {
+                  "0": {
+                    "query": "sum(rate(signoz_calls_total[5m])) by (operation)",
+                    "legend": "{{operation}}"
+                  }
+                },
+                disabled: false
+              }
+            }
+          }
+        },
+        "timePreferential": "global",
+        "layout": {
+          "h": 6,
+          "w": 8,
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "title": "P50 Latency (ms)",
+        "type": "timeseries",
+        "query": {
+          "builder": {
+            "queryType": "builder",
+            "queryData": {
+              "dataSource": "traces",
+              "compositeQuery": {
+                "queryType": "prometheus",
+                promQueries: {
+                  "0": {
+                    "query": "histogram_quantile(0.50, sum(rate(signoz_duration_milliseconds_bucket[5m])) by (le, operation))",
+                    "legend": "{{operation}}"
+                  }
+                },
+                disabled: false
+              }
+            }
+          }
+        },
+        "timePreferential": "global",
+        "layout": {
+          "h": 6,
+          "w": 8,
+          "x": 8,
+          "y": 0
+        }
+      },
+      {
+        "title": "P95 Latency (ms)",
+        "type": "timeseries",
+        "query": {
+          "builder": {
+            "queryType": "builder",
+            "queryData": {
+              "dataSource": "traces",
+              "compositeQuery": {
+                "queryType": "prometheus",
+                promQueries: {
+                  "0": {
+                    "query": "histogram_quantile(0.95, sum(rate(signoz_duration_milliseconds_bucket[5m])) by (le, operation))",
+                    "legend": "{{operation}}"
+                  }
+                },
+                disabled: false
+              }
+            }
+          }
+        },
+        "timePreferential": "global",
+        "layout": {
+          "h": 6,
+          "w": 8,
+          "x": 16,
+          "y": 0
+        }
+      },
+      {
+        "title": "Error Rate",
+        "type": "timeseries",
+        "query": {
+          "builder": {
+            "queryType": "builder",
+            "queryData": {
+              "dataSource": "traces",
+              "compositeQuery": {
+                "queryType": "prometheus",
+                promQueries: {
+                  "0": {
+                    "query": "sum(rate(signoz_calls_total{status_code=\"ERROR\"}[5m])) by (operation)",
+                    "legend": "{{operation}}"
+                  }
+                },
+                disabled: false
+              }
+            }
+          }
+        },
+        "timePreferential": "global",
+        "layout": {
+          "h": 6,
+          "w": 12,
+          "x": 0,
+          "y": 6
+        }
+      },
+      {
+        "title": "Recent Traces",
+        "type": "list",
+        "query": {
+          "builder": {
+            "queryType": "builder",
+            "queryData": {
+              "dataSource": "traces",
+              "compositeQuery": {
+                "queryType": "traceql",
+                queries: [
+                  {
+                    query: "service.name = \"capstone-backend\"",
+                    fields: [],
+                    orderBy: []
+                  }
+                ],
+                disabled: false
+              }
+            }
+          }
+        },
+        "timePreferential": "global",
+        "layout": {
+          "h": 8,
+          "w": 24,
+          "x": 0,
+          "y": 12
+        }
+      }
+    ]
+  }
+}

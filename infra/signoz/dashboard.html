@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NeuroShield API Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #e2e8f0; }
+        .header { background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); padding: 24px 32px; border-bottom: 1px solid #334155; }
+        .header h1 { font-size: 24px; font-weight: 600; color: #f8fafc; }
+        .header p { color: #94a3b8; margin-top: 4px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; padding: 24px 32px; }
+        .card { background: #1e293b; border-radius: 12px; padding: 20px; border: 1px solid #334155; }
+        .card h3 { font-size: 14px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 12px; }
+        .stat { font-size: 36px; font-weight: 700; color: #f8fafc; }
+        .stat.green { color: #22c55e; }
+        .stat.yellow { color: #eab308; }
+        .stat.red { color: #ef4444; }
+        .stat.blue { color: #3b82f6; }
+        .chart-container { background: #1e293b; border-radius: 12px; padding: 20px; border: 1px solid #334155; margin: 0 32px 24px; }
+        .chart-container h3 { font-size: 16px; color: #f8fafc; margin-bottom: 16px; }
+        .traces-table { width: 100%; border-collapse: collapse; margin: 0 32px 24px; background: #1e293b; border-radius: 12px; overflow: hidden; border: 1px solid #334155; }
+        .traces-table th { background: #334155; padding: 12px 16px; text-align: left; font-size: 12px; text-transform: uppercase; color: #94a3b8; }
+        .traces-table td { padding: 12px 16px; border-top: 1px solid #334155; font-size: 14px; }
+        .badge { padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: 500; }
+        .badge.stt { background: #7c3aed22; color: #a78bfa; }
+        .badge.chat { background: #3b82f622; color: #60a5fa; }
+        .badge.tts { background: #22c55e22; color: #4ade80; }
+        .refresh-btn { background: #3b82f6; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+        .refresh-btn:hover { background: #2563eb; }
+        .status { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; }
+        .status.ok { background: #22c55e; }
+        .status.error { background: #ef4444; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🧠 NeuroShield API Dashboard</h1>
+        <p>Voice Agent Latencies • <span id="lastUpdate">Loading...</span> • <button class="refresh-btn" onclick="refresh()">Refresh</button></p>
+    </div>
+
+    <div class="grid">
+        <div class="card">
+            <h3>Total Requests</h3>
+            <div class="stat blue" id="totalRequests">-</div>
+        </div>
+        <div class="card">
+            <h3>STT Latency (P95)</h3>
+            <div class="stat green" id="sttLatency">-</div>
+        </div>
+        <div class="card">
+            <h3>Chat Latency (P95)</h3>
+            <div class="stat yellow" id="chatLatency">-</div>
+        </div>
+        <div class="card">
+            <h3>TTS Latency (P95)</h3>
+            <div class="stat green" id="ttsLatency">-</div>
+        </div>
+    </div>
+
+    <div class="chart-container">
+        <h3>Latency Over Time (ms)</h3>
+        <canvas id="latencyChart" height="100"></canvas>
+    </div>
+
+    <div class="chart-container">
+        <h3>Request Distribution</h3>
+        <canvas id="requestChart" height="80"></canvas>
+    </div>
+
+    <div style="padding: 0 32px 32px;">
+        <h3 style="margin-bottom: 12px; color: #f8fafc;">Recent Traces</h3>
+        <table class="traces-table">
+            <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>Operation</th>
+                    <th>Duration</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody id="tracesBody">
+                <tr><td colspan="4" style="text-align: center; color: #64748b;">Loading traces...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <script>
+        let latencyChart, requestChart;
+
+        async function queryClickhouse(sql) {
+            try {
+                const res = await fetch('http://localhost:8123/?query=' + encodeURIComponent(sql), {
+                    method: 'GET',
+                });
+                const text = await res.text();
+                return text.trim().split('\n').map(line => line.split('\t'));
+            } catch (err) {
+                console.error('ClickHouse query error:', err);
+                return [];
+            }
+        }
+
+        async function refresh() {
+            document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
+
+            // Get stats
+            const stats = await queryClickhouse(`
+                SELECT
+                    name,
+                    count() as cnt,
+                    avg(duration_nano/1000000) as avg_ms,
+                    quantile(0.95)(duration_nano/1000000) as p95_ms
+                FROM signoz.traces_v3
+                WHERE timestamp > now() - INTERVAL 1 HOUR
+                GROUP BY name
+            `);
+
+            let totalReqs = 0;
+            let sttLat = 0, chatLat = 0, ttsLat = 0;
+
+            stats.forEach(row => {
+                const [name, cnt, avg, p95] = row;
+                totalReqs += parseInt(cnt) || 0;
+                if (name?.includes('stt')) sttLat = parseFloat(p95) || 0;
+                if (name?.includes('chat')) chatLat = parseFloat(p95) || 0;
+                if (name?.includes('tts')) ttsLat = parseFloat(p95) || 0;
+            });
+
+            document.getElementById('totalRequests').textContent = totalReqs;
+            document.getElementById('sttLatency').textContent = sttLat > 0 ? sttLat.toFixed(0) + 'ms' : '-';
+            document.getElementById('chatLatency').textContent = chatLat > 0 ? chatLat.toFixed(0) + 'ms' : '-';
+            document.getElementById('ttsLatency').textContent = ttsLat > 0 ? ttsLat.toFixed(0) + 'ms' : '-';
+
+            // Get latency over time
+            const timeData = await queryClickhouse(`
+                SELECT
+                    toStartOfMinute(timestamp) as time,
+                    name,
+                    avg(duration_nano/1000000) as avg_ms
+                FROM signoz.traces_v3
+                WHERE timestamp > now() - INTERVAL 1 HOUR
+                GROUP BY time, name
+                ORDER BY time
+            `);
+
+            updateCharts(timeData);
+
+            // Get recent traces
+            const traces = await queryClickhouse(`
+                SELECT
+                    toString(timestamp) as time,
+                    name,
+                    toString(duration_nano/1000000) as duration,
+                    status_code
+                FROM signoz.traces_v3
+                WHERE timestamp > now() - INTERVAL 1 HOUR
+                ORDER BY timestamp DESC
+                LIMIT 10
+            `);
+
+            const tbody = document.getElementById('tracesBody');
+            if (traces.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" style="text-align: center; color: #64748b;">No traces yet. Make a voice request!</td></tr>';
+            } else {
+                tbody.innerHTML = traces.map(row => {
+                    const [time, name, duration, status] = row;
+                    const badgeClass = name?.includes('stt') ? 'stt' : name?.includes('chat') ? 'chat' : 'tts';
+                    return `<tr>
+                        <td>${time?.split('.')[0] || '-'}</td>
+                        <td><span class="badge ${badgeClass}">${name || '-'}</span></td>
+                        <td>${parseFloat(duration).toFixed(0)}ms</td>
+                        <td><span class="status ${status === 'OK' ? 'ok' : 'error'}"></span>${status || '-'}</td>
+                    </tr>`;
+                }).join('');
+            }
+        }
+
+        function updateCharts(data) {
+            const labels = [...new Set(data.map(r => r[0]))].slice(-20);
+            const operations = ['voice.stt', 'voice.chat', 'voice.tts'];
+            const colors = { 'voice.stt': '#a78bfa', 'voice.chat': '#60a5fa', 'voice.tts': '#4ade80' };
+
+            const datasets = operations.map(op => ({
+                label: op,
+                data: labels.map(time => {
+                    const match = data.find(r => r[0] === time && r[1] === op);
+                    return match ? parseFloat(match[2]) : null;
+                }),
+                borderColor: colors[op],
+                backgroundColor: colors[op] + '33',
+                tension: 0.4,
+                fill: true,
+            }));
+
+            if (latencyChart) latencyChart.destroy();
+            latencyChart = new Chart(document.getElementById('latencyChart'), {
+                type: 'line',
+                data: { labels: labels.map(l => l?.split(' ')[1] || l), datasets },
+                options: {
+                    responsive: true,
+                    plugins: { legend: { labels: { color: '#94a3b8' } } },
+                    scales: {
+                        x: { ticks: { color: '#64748b' }, grid: { color: '#334155' } },
+                        y: { ticks: { color: '#64748b' }, grid: { color: '#334155' }, title: { display: true, text: 'ms', color: '#94a3b8' } }
+                    }
+                }
+            });
+        }
+
+        // Auto refresh every 10 seconds
+        refresh();
+        setInterval(refresh, 10000);
+    </script>
+</body>
+</html>
