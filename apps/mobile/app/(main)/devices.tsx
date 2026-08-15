@@ -154,10 +154,18 @@ export default function NeuroScreen() {
       }
 
       if (ttsResult.audioUri) {
+        console.log("[TTS] Playing audio from:", ttsResult.audioUri);
         const player = createAudioPlayer(ttsResult.audioUri);
         playerRef.current = player;
 
-        player.play();
+        // Wait for player to load before playing
+        const waitForLoad = setInterval(() => {
+          if (player.isLoaded) {
+            clearInterval(waitForLoad);
+            console.log("[TTS] Audio loaded, playing...");
+            player.play();
+          }
+        }, 50);
 
         // Poll for completion
         const checkPlayback = setInterval(() => {
@@ -165,12 +173,12 @@ export default function NeuroScreen() {
             clearInterval(checkPlayback);
             return;
           }
-          if (!playerRef.current.playing) {
+          if (player.isLoaded && !player.playing && player.currentTime > 0) {
             clearInterval(checkPlayback);
             setState("idle");
             playerRef.current = null;
           }
-        }, 100);
+        }, 200);
       } else {
         setState("idle");
       }
