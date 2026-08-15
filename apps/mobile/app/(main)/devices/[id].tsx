@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   View,
   Text,
@@ -11,9 +11,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Device, Characteristic } from "react-native-ble-plx";
+import Svg, { Polyline } from "react-native-svg";
 import ArrowLeft from "iconsax-react-native/dist/cjs/ArrowLeft";
 import Play from "iconsax-react-native/dist/cjs/Play";
-import Pause from "iconsax-react-native/dist/cjs/Pause";
 import {
   getManager,
   SERVICE_UUID,
@@ -173,36 +173,54 @@ export default function SessionScreen() {
     return `${m}:${s.toString().padStart(2, "0")}`;
   };
 
-  // Simple SVG-like plot using View bars
-  const renderPlot = () => {
-    if (dataPoints.length === 0) return null;
+  // SVG waveform plot
+  const PLOT_WIDTH = SCREEN_WIDTH - 40;
+  const PLOT_HEIGHT = 200;
+  const PLOT_PADDING = 20;
 
-    const plotHeight = 200;
-    const maxVal = 4095;
-    const step = Math.max(1, Math.floor(dataPoints.length / SCREEN_WIDTH));
+  const renderPlot = () => {
+    if (dataPoints.length < 2) return null;
+
+    // Sample down to fit plot width
+    const maxVisible = 300;
+    const step = Math.max(1, Math.floor(dataPoints.length / maxVisible));
+    const sampled = dataPoints.filter((_, i) => i % step === 0).slice(-maxVisible);
+
+    // Build SVG points string
+    const points = sampled
+      .map((val, i) => {
+        const x = PLOT_PADDING + (i / (maxVisible - 1)) * (PLOT_WIDTH - PLOT_PADDING * 2);
+        const y = PLOT_HEIGHT - (val / 4095) * PLOT_HEIGHT;
+        return `${x},${y}`;
+      })
+      .join(" ");
 
     return (
       <View style={styles.plotContainer}>
-        <View style={styles.plot}>
-          {dataPoints
-            .filter((_, i) => i % step === 0)
-            .map((val, i) => {
-              const height = (val / maxVal) * plotHeight;
-              return (
-                <View
-                  key={i}
-                  style={[
-                    styles.plotBar,
-                    {
-                      height: Math.max(1, height),
-                      backgroundColor:
-                        sessionState === "running" ? "#0D9488" : "#94A3B8",
-                    },
-                  ]}
-                />
-              );
-            })}
-        </View>
+        <Svg width={PLOT_WIDTH} height={PLOT_HEIGHT} style={styles.plotSvg}>
+          {/* Grid lines */}
+          <Polyline
+            points={`0,${PLOT_HEIGHT / 2} ${PLOT_WIDTH},${PLOT_HEIGHT / 2}`}
+            stroke="#333"
+            strokeWidth={0.5}
+            strokeDasharray="4,4"
+          />
+          {/* Glow */}
+          <Polyline
+            points={points}
+            stroke="#0D9488"
+            strokeWidth={4}
+            fill="none"
+            opacity={0.3}
+          />
+          {/* Main line */}
+          <Polyline
+            points={points}
+            stroke="#14B8A6"
+            strokeWidth={2}
+            fill="none"
+          />
+        </Svg>
         <View style={styles.plotLabels}>
           <Text style={styles.plotLabel}>0</Text>
           <Text style={styles.plotLabel}>2048</Text>
