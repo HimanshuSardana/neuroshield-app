@@ -1,4 +1,4 @@
-import * as FileSystem from "expo-file-system";
+import { readAsStringAsync, EncodingType } from "expo-file-system/legacy";
 
 const API_BASE = "https://02e8-2409-40d1-b-ce02-26d8-bb6e-a098-9db6.ngrok-free.app";
 
@@ -28,8 +28,8 @@ export async function speechToText(
 ): Promise<{ text?: string; error?: string }> {
   try {
     // Read file as base64
-    const base64 = await FileSystem.readAsStringAsync(audioUri, {
-      encoding: FileSystem.EncodingType.Base64,
+    const base64 = await readAsStringAsync(audioUri, {
+      encoding: EncodingType.Base64,
     });
 
     const res = await fetch(`${API_BASE}/voice/stt`, {
