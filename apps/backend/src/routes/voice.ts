@@ -18,6 +18,11 @@ const TtsResponseSchema = z.object({
   audio_base64: z.string(),
 });
 
+const SttRequestSchema = z.object({
+  audio_base64: z.string().min(1, "Audio data is required"),
+  language_code: z.string().default("en-IN"),
+});
+
 const SttResponseSchema = z.object({
   transcript: z.string(),
 });
@@ -100,14 +105,7 @@ const sttRoute = createRoute({
   description: "Transcribes audio to text using Sarvam's Saarika STT model.",
   request: {
     body: {
-      content: {
-        "multipart/form-data": {
-          schema: z.object({
-            file: z.string().describe("Audio file (base64 encoded)"),
-            language_code: z.string().default("en-IN"),
-          }),
-        },
-      },
+      content: { "application/json": { schema: SttRequestSchema } },
       required: true,
     },
   },
@@ -125,20 +123,18 @@ const sttRoute = createRoute({
 
 app.openapi(sttRoute, async (c) => {
   try {
-    const body = await c.req.parseBody();
-    const file = body["file"] as File;
-    const language_code = (body["language_code"] as string) || "en-IN";
+    const { audio_base64, language_code } = c.req.valid("json");
 
-    if (!file) {
-      return c.json({ error: "No audio file provided" }, 400);
+    // Convert base64 to Blob
+    const binaryString = atob(audio_base64);
+    const bytes = new Uint8Array(binaryString.length);
+    for (let i = 0; i < binaryString.length; i++) {
+      bytes[i] = binaryString.charCodeAt(i);
     }
-
-    // Convert file to array buffer and create new File for Sarvam
-    const arrayBuffer = await file.arrayBuffer();
-    const blob = new Blob([arrayBuffer], { type: file.type || "audio/m4a" });
+    const blob = new Blob([bytes], { type: "audio/m4a" });
 
     const sarvamFormData = new FormData();
-    sarvamFormData.append("file", blob, file.name || "recording.m4a");
+    sarvamFormData.append("file", blob, "recording.m4a");
     sarvamFormData.append("model", "saarika:v2.5");
     sarvamFormData.append("language_code", language_code);
 

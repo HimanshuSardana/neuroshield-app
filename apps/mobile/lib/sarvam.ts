@@ -1,3 +1,5 @@
+import * as FileSystem from "expo-file-system";
+
 const API_BASE = "https://02e8-2409-40d1-b-ce02-26d8-bb6e-a098-9db6.ngrok-free.app";
 
 // ── Language Codes ───────────────────────────────────────
@@ -25,20 +27,21 @@ export async function speechToText(
   languageCode: string = "en-IN"
 ): Promise<{ text?: string; error?: string }> {
   try {
-    const formData = new FormData();
-    formData.append("file", {
-      uri: audioUri,
-      type: "audio/x-m4a",
-      name: "recording.m4a",
-    } as any);
-    formData.append("language_code", languageCode);
+    // Read file as base64
+    const base64 = await FileSystem.readAsStringAsync(audioUri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
 
     const res = await fetch(`${API_BASE}/voice/stt`, {
       method: "POST",
       headers: {
+        "Content-Type": "application/json",
         "ngrok-skip-browser-warning": "true",
       },
-      body: formData,
+      body: JSON.stringify({
+        audio_base64: base64,
+        language_code: languageCode,
+      }),
     });
 
     const data = await res.json();
