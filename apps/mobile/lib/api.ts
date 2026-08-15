@@ -1,4 +1,5 @@
 const API_BASE = "https://02e8-2409-40d1-b-ce02-26d8-bb6e-a098-9db6.ngrok-free.app";
+
 interface ApiResponse<T> {
   data?: T;
   error?: string;
@@ -8,8 +9,10 @@ async function request<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<ApiResponse<T>> {
+  const url = `${API_BASE}${path}`;
+  console.log("[API] Requesting:", url);
   try {
-    const res = await fetch(`${API_BASE}${path}`, {
+    const res = await fetch(url, {
       ...options,
       headers: {
         "Content-Type": "application/json",
@@ -18,7 +21,9 @@ async function request<T>(
       },
     });
 
+    console.log("[API] Response status:", res.status);
     const body = await res.json();
+    console.log("[API] Body:", JSON.stringify(body));
 
     if (!res.ok) {
       return { error: body.error || "Something went wrong" };
@@ -26,7 +31,7 @@ async function request<T>(
 
     return { data: body };
   } catch (err: any) {
-    console.log("[API Error]", err?.message || err);
+    console.log("[API] Full error:", JSON.stringify(err));
     return { error: err?.message || "Network error. Please try again." };
   }
 }
