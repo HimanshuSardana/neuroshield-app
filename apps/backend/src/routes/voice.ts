@@ -131,7 +131,7 @@ app.openapi(sttRoute, async (c) => {
     for (let i = 0; i < binaryString.length; i++) {
       bytes[i] = binaryString.charCodeAt(i);
     }
-    const blob = new Blob([bytes], { type: "audio/m4a" });
+    const blob = new Blob([bytes], { type: "audio/x-m4a" });
 
     const sarvamFormData = new FormData();
     sarvamFormData.append("file", blob, "recording.m4a");
