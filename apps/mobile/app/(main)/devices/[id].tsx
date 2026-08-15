@@ -75,8 +75,28 @@ export default function SessionScreen() {
     try {
       setSessionState("connecting");
 
-      // Connect to device
-      const device = await getManager().discoverDeviceById(id!);
+      // Scan for the specific device by ID
+      const device = await new Promise<Device>((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          getManager().stopDeviceScan();
+          reject(new Error("Device not found. Make sure it's powered on and nearby."));
+        }, 10000);
+
+        getManager().startDeviceScan(null, null, (error, device) => {
+          if (error) {
+            clearTimeout(timeout);
+            getManager().stopDeviceScan();
+            reject(error);
+            return;
+          }
+          if (device?.id === id) {
+            clearTimeout(timeout);
+            getManager().stopDeviceScan();
+            resolve(device);
+          }
+        });
+      });
+
       const connected = await device.connect();
       await connected.discoverAllServicesAndCharacteristics();
       connectedDevice.current = connected;
