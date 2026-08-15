@@ -5,13 +5,7 @@ import { router } from "expo-router";
 import { useAuth } from "../../context/AuthContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { LANGUAGES } from "../../lib/sarvam";
-import User from "iconsax-react-native/dist/cjs/User";
-import Setting from "iconsax-react-native/dist/cjs/Setting";
-import Notification from "iconsax-react-native/dist/cjs/Notification";
-import Shield from "iconsax-react-native/dist/cjs/Shield";
-import Logout from "iconsax-react-native/dist/cjs/Logout";
-import ArrowRight2 from "iconsax-react-native/dist/cjs/ArrowRight2";
-import LanguageSquare from "iconsax-react-native/dist/cjs/LanguageSquare";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
@@ -27,28 +21,28 @@ export default function ProfileScreen() {
 
   const menuItems = [
     {
-      icon: LanguageSquare,
+      icon: "translate" as const,
       label: "Voice Language",
       subtitle: currentLanguage?.name || "English",
       color: "#DBEAFE",
       onPress: () => setShowLanguagePicker(true),
     },
     {
-      icon: Setting,
+      icon: "cog" as const,
       label: "Settings",
       subtitle: "App preferences",
       color: "#F3F4F6",
       onPress: () => {},
     },
     {
-      icon: Notification,
+      icon: "bell-outline" as const,
       label: "Notifications",
       subtitle: "Alert preferences",
       color: "#FEF3C7",
       onPress: () => {},
     },
     {
-      icon: Shield,
+      icon: "shield-check" as const,
       label: "Privacy & Security",
       subtitle: "Data protection",
       color: "#FEE2E2",
@@ -91,7 +85,7 @@ export default function ProfileScreen() {
                 marginRight: 16,
               }}
             >
-              <User size={32} color="#0D9488" variant="Bold" />
+              <MaterialCommunityIcons name="account" size={32} color="#0D9488" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={{ fontSize: 18, fontWeight: "600", color: "#262626" }}>{user?.name || "User"}</Text>
@@ -151,13 +145,13 @@ export default function ProfileScreen() {
                   marginRight: 14,
                 }}
               >
-                <item.icon size={22} color="#404040" variant="Bulk" />
+                <MaterialCommunityIcons name={item.icon} size={22} color="#404040" />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 15, fontWeight: "600", color: "#262626" }}>{item.label}</Text>
                 <Text style={{ fontSize: 13, color: "#737373", marginTop: 2 }}>{item.subtitle}</Text>
               </View>
-              <ArrowRight2 size={16} color="#D1D5DB" />
+              <MaterialCommunityIcons name="chevron-right" size={16} color="#D1D5DB" />
             </Pressable>
           ))}
         </View>
@@ -177,7 +171,7 @@ export default function ProfileScreen() {
               borderColor: "#FEE2E2",
             }}
           >
-            <Logout size={20} color="#EF4444" variant="Bulk" />
+            <MaterialCommunityIcons name="logout" size={20} color="#EF4444" />
             <Text style={{ fontSize: 15, fontWeight: "600", color: "#EF4444", marginLeft: 10 }}>Log Out</Text>
           </Pressable>
         </View>
@@ -247,7 +241,7 @@ export default function ProfileScreen() {
                     </Text>
                   </View>
                   {language === item.code && (
-                    <Text style={{ fontSize: 18, color: "#0D9488" }}>✓</Text>
+                    <MaterialCommunityIcons name="check" size={18} color="#0D9488" />
                   )}
                 </Pressable>
               )}

@@ -1,16 +1,14 @@
 import { Tabs, router } from "expo-router";
 import { useAuth } from "../../context/AuthContext";
 import { useEffect } from "react";
-import { View, Platform } from "react-native";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Home from "iconsax-react-native/dist/cjs/Home";
-import Setting from "iconsax-react-native/dist/cjs/Setting";
-import Bluetooth2 from "iconsax-react-native/dist/cjs/Bluetooth2";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 
-function TabIcon({ icon: Icon, color, focused }: { icon: any; color: string; focused: boolean }) {
+function TabIcon({ icon, color, focused }: { icon: string; color: string; focused: boolean }) {
   return (
     <View style={{ alignItems: "center", justifyContent: "center", width: 28, height: 28 }}>
-      <Icon size={24} color={color} variant={focused ? "Bulk" : "Linear"} />
+      <MaterialCommunityIcons name={icon as any} size={24} color={color} />
     </View>
   );
 }
@@ -54,21 +52,21 @@ export default function MainLayout() {
         name="index"
         options={{
           title: "Dashboard",
-          tabBarIcon: ({ color, focused }) => <TabIcon icon={Home} color={color} focused={focused} />,
+          tabBarIcon: ({ color, focused }) => <TabIcon icon="home" color={color} focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="devices"
         options={{
           title: "Devices",
-          tabBarIcon: ({ color, focused }) => <TabIcon icon={Bluetooth2} color={color} focused={focused} />,
+          tabBarIcon: ({ color, focused }) => <TabIcon icon="bluetooth" color={color} focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: "Settings",
-          tabBarIcon: ({ color, focused }) => <TabIcon icon={Setting} color={color} focused={focused} />,
+          tabBarIcon: ({ color, focused }) => <TabIcon icon="cog" color={color} focused={focused} />,
         }}
       />
     </Tabs>

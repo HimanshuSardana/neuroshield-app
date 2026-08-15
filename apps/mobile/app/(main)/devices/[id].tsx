@@ -12,8 +12,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Device, Characteristic } from "react-native-ble-plx";
 import Svg, { Polyline } from "react-native-svg";
-import ArrowLeft from "iconsax-react-native/dist/cjs/ArrowLeft";
-import Play from "iconsax-react-native/dist/cjs/Play";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import {
   getManager,
   SERVICE_UUID,
@@ -235,7 +234,7 @@ export default function SessionScreen() {
       {/* Header */}
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={12}>
-          <ArrowLeft size={24} color="#262626" variant="Linear" />
+          <MaterialCommunityIcons name="arrow-left" size={24} color="#262626" />
         </Pressable>
         <Text style={styles.title}>{deviceInfo?.name || "Device"}</Text>
         <View style={{ width: 24 }} />
@@ -310,12 +309,12 @@ export default function SessionScreen() {
                 <Text style={styles.actionButtonText}>Connecting...</Text>
               ) : sessionState === "ready" ? (
                 <>
-                  <Play size={24} color="#FFFFFF" variant="Bold" />
+                  <MaterialCommunityIcons name="play" size={24} color="#FFFFFF" />
                   <Text style={styles.actionButtonText}>Start Recording</Text>
                 </>
               ) : (
                 <>
-                  <Play size={24} color="#FFFFFF" variant="Bold" />
+                  <MaterialCommunityIcons name="play" size={24} color="#FFFFFF" />
                   <Text style={styles.actionButtonText}>I'm Ready</Text>
                 </>
               )}

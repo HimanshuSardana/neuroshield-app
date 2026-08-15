@@ -1,3 +1,4 @@
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import {
   View,
@@ -11,7 +12,7 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import ArrowRight from "iconsax-react-native/dist/cjs/ArrowRight";
+
 import { login } from "../../lib/api";
 import PhoneInput from "../../components/PhoneInput";
 
@@ -108,7 +109,7 @@ export default function LoginScreen() {
                 <Text style={{ fontSize: 18, fontWeight: "600", color: "#FFFFFF", marginRight: 8 }}>
                   Send OTP
                 </Text>
-                <ArrowRight size={20} color="#FFFFFF" variant="Bold" />
+                <MaterialCommunityIcons name="arrow-right" size={20} color="#FFFFFF" />
               </>
             )}
           </Pressable>

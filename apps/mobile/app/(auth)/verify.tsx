@@ -1,3 +1,4 @@
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import React, { useState, useRef, useEffect } from "react";
 import {
   View,
@@ -11,7 +12,7 @@ import {
 } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import ShieldTick from "iconsax-react-native/dist/cjs/ShieldTick";
+
 import { verifyOtp } from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
 
@@ -109,7 +110,7 @@ export default function VerifyScreen() {
                 marginBottom: 24,
               }}
             >
-              <ShieldTick size={40} color="#0D9488" variant="Bold" />
+              <MaterialCommunityIcons name="shield-check" size={40} color="#0D9488" />
             </View>
             <Text style={{ fontSize: 24, fontWeight: "700", color: "#262626", textAlign: "center" }}>
               Verify Your Number

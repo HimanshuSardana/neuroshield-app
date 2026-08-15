@@ -1,3 +1,4 @@
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import React, { useRef, useState, useCallback } from "react";
 import { router } from "expo-router";
 import {
@@ -10,13 +11,13 @@ import {
   NativeScrollEvent,
   NativeSyntheticEvent,
 } from "react-native";
-import Shield from "iconsax-react-native/dist/cjs/Shield";
-import Bluetooth from "iconsax-react-native/dist/cjs/Bluetooth";
-import Flash from "iconsax-react-native/dist/cjs/Flash";
-import Discover from "iconsax-react-native/dist/cjs/Discover";
-import User from "iconsax-react-native/dist/cjs/User";
-import People from "iconsax-react-native/dist/cjs/People";
-import ShieldTick from "iconsax-react-native/dist/cjs/ShieldTick";
+
+
+
+
+
+
+
 import { useOnboarding } from "../context/OnboardingContext";
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
@@ -102,7 +103,7 @@ function RoleCard({
           selected ? s.roleIconBgSelected : s.roleIconBgDefault,
         ]}
       >
-        <Icon size={28} color={selected ? "#0D9488" : "#A3A3A3"} variant="Bold" />
+        <Icon size={28} color={selected ? "#0D9488" : "#A3A3A3"} />
       </View>
 
       {/* text */}
@@ -164,7 +165,7 @@ export default function OnboardingScreen() {
   const renderImageSlide = () => (
     <View style={s.slideBody}>
       <View style={s.heroImageBox}>
-        <Shield size={96} color="#0D9488" variant="Bulk" />
+        <MaterialCommunityIcons name="shield" size={96} color="#0D9488" variant="Bulk" />
       </View>
     </View>
   );
@@ -180,7 +181,7 @@ export default function OnboardingScreen() {
               <React.Fragment key={st.label}>
                 <View style={{ alignItems: "center" }}>
                   <View style={s.stepCircle}>
-                    <Icon size={30} color="#0D9488" variant="Bold" />
+                    <Icon size={30} color="#0D9488" />
                   </View>
                   <Text style={{ fontSize: 13, fontWeight: "500", color: "#404040", marginTop: 10 }}>
                     {st.label}
@@ -219,7 +220,7 @@ export default function OnboardingScreen() {
   const renderDoneSlide = () => (
     <View style={[s.slideBody, { justifyContent: "center", alignItems: "center" }]}>
       <View style={s.doneCircle}>
-        <ShieldTick size={64} color="#0D9488" variant="Bold" />
+        <MaterialCommunityIcons name="shield-check" size={64} color="#0D9488" />
       </View>
     </View>
   );
@@ -254,9 +255,9 @@ export default function OnboardingScreen() {
                 {(slide.variant === "image" || slide.variant === "done") && (
                   <View style={s.headerIconCircle}>
                     {slide.variant === "image" ? (
-                      <Shield size={24} color="#0D9488" variant="Bold" />
+                      <MaterialCommunityIcons name="shield" size={24} color="#0D9488" />
                     ) : (
-                      <ShieldTick size={24} color="#0D9488" variant="Bold" />
+                      <MaterialCommunityIcons name="shield-check" size={24} color="#0D9488" />
                     )}
                   </View>
                 )}

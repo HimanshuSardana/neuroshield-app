@@ -13,9 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Device } from "react-native-ble-plx";
-import Bluetooth from "iconsax-react-native/dist/cjs/Bluetooth";
-import Bluetooth2 from "iconsax-react-native/dist/cjs/Bluetooth2";
-import ArrowLeft from "iconsax-react-native/dist/cjs/ArrowLeft";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import {
   getManager,
   isNeuroShield,
@@ -103,7 +101,6 @@ export default function PairScreen() {
         await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(paired));
       }
 
-      // Disconnect after pairing (we'll reconnect when needed)
       await connected.cancelConnection();
 
       Alert.alert("Paired", `${device.name || device.id} has been paired.`, [
@@ -118,7 +115,7 @@ export default function PairScreen() {
   const renderItem = ({ item }: { item: Device }) => (
     <Pressable style={styles.card} onPress={() => handlePair(item)}>
       <View style={styles.cardIcon}>
-        <Bluetooth2 size={28} color="#0D9488" variant="Linear" />
+        <MaterialCommunityIcons name="bluetooth" size={28} color="#0D9488" />
       </View>
       <View style={styles.cardInfo}>
         <Text style={styles.cardName}>{item.name || "Unknown Device"}</Text>
@@ -136,7 +133,7 @@ export default function PairScreen() {
       {/* Header */}
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={12}>
-          <ArrowLeft size={24} color="#262626" variant="Linear" />
+          <MaterialCommunityIcons name="arrow-left" size={24} color="#262626" />
         </Pressable>
         <Text style={styles.title}>Scan</Text>
         <View style={{ width: 24 }} />
@@ -174,7 +171,7 @@ export default function PairScreen() {
               </>
             ) : (
               <>
-                <Bluetooth size={48} color="#D1D5DB" variant="Linear" />
+                <MaterialCommunityIcons name="bluetooth-searching" size={48} color="#D1D5DB" />
                 <Text style={styles.emptyText}>No devices found</Text>
               </>
             )}

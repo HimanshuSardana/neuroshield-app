@@ -3,9 +3,7 @@ import { View, Text, FlatList, Pressable, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import Bluetooth2 from "iconsax-react-native/dist/cjs/Bluetooth2";
-import Add from "iconsax-react-native/dist/cjs/Add";
-import Trash from "iconsax-react-native/dist/cjs/Trash";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 
 export interface PairedDevice {
   id: string;
@@ -43,7 +41,7 @@ export default function DevicesScreen() {
       onPress={() => router.push(`/(main)/devices/${item.id}`)}
     >
       <View style={styles.cardIcon}>
-        <Bluetooth2 size={28} color="#0D9488" variant="Linear" />
+        <MaterialCommunityIcons name="bluetooth" size={28} color="#0D9488" />
       </View>
       <View style={styles.cardInfo}>
         <Text style={styles.cardName}>{item.name}</Text>
@@ -57,7 +55,7 @@ export default function DevicesScreen() {
         onPress={() => removeDevice(item.id)}
         hitSlop={12}
       >
-        <Trash size={20} color="#EF4444" variant="Linear" />
+        <MaterialCommunityIcons name="trash-can-outline" size={20} color="#EF4444" />
       </Pressable>
     </Pressable>
   );
@@ -74,7 +72,7 @@ export default function DevicesScreen() {
           style={styles.addBtn}
           onPress={() => router.push("/(main)/devices/pair")}
         >
-          <Add size={24} color="#FFFFFF" variant="Bold" />
+          <MaterialCommunityIcons name="plus" size={24} color="#FFFFFF" />
         </Pressable>
       </View>
 
@@ -86,7 +84,7 @@ export default function DevicesScreen() {
         contentContainerStyle={styles.list}
         ListEmptyComponent={
           <View style={styles.emptyState}>
-            <Bluetooth2 size={48} color="#D1D5DB" variant="Linear" />
+            <MaterialCommunityIcons name="bluetooth-off" size={48} color="#D1D5DB" />
             <Text style={styles.emptyTitle}>No devices paired</Text>
             <Text style={styles.emptySubtitle}>
               Tap the + button to scan and pair a NeuroShield device

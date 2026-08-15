@@ -2,10 +2,11 @@ import React from "react";
 import { View, Text, Pressable, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../context/AuthContext";
-import Notification from "iconsax-react-native/dist/cjs/Notification";
-import Heart from "iconsax-react-native/dist/cjs/Heart";
-import BatteryCharging from "iconsax-react-native/dist/cjs/BatteryCharging";
-import Graph from "iconsax-react-native/dist/cjs/Graph";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
+
+
+
+
 
 export default function MainIndex() {
   const { user } = useAuth();
@@ -45,7 +46,7 @@ export default function MainIndex() {
               elevation: 2,
             }}
           >
-            <Notification size={22} color="#404040" variant="Bulk" />
+            <MaterialCommunityIcons name="bell" size={22} color="#404040" />
           </Pressable>
         </View>
 
@@ -98,7 +99,7 @@ export default function MainIndex() {
                 justifyContent: "center",
               }}
             >
-              <Graph size={28} color="#FFFFFF" variant="Bold" />
+              <MaterialCommunityIcons name="chart-line" size={28} color="#FFFFFF" />
             </View>
           </View>
         </View>
@@ -110,9 +111,9 @@ export default function MainIndex() {
           </Text>
           <View style={{ flexDirection: "row", gap: 12 }}>
             {[
-              { icon: Heart, label: "Health\nCheck", color: "#FEE2E2", iconColor: "#EF4444" },
-              { icon: BatteryCharging, label: "Device\nStatus", color: "#FEF3C7", iconColor: "#F59E0B" },
-              { icon: Graph, label: "View\nReports", color: "#DBEAFE", iconColor: "#3B82F6" },
+              { icon: "heart", label: "Health\nCheck", color: "#FEE2E2", iconColor: "#EF4444" },
+              { icon: "battery-charging", label: "Device\nStatus", color: "#FEF3C7", iconColor: "#F59E0B" },
+              { icon: "chart-line", label: "View\nReports", color: "#DBEAFE", iconColor: "#3B82F6" },
             ].map((item, i) => (
               <Pressable
                 key={i}
@@ -187,7 +188,7 @@ export default function MainIndex() {
                   marginRight: 14,
                 }}
               >
-                <Heart size={20} color="#0D9488" variant="Bulk" />
+                <MaterialCommunityIcons name="heart" size={20} color="#0D9488" />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 15, fontWeight: "600", color: "#262626" }}>{item.title}</Text>

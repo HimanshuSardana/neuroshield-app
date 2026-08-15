@@ -1,3 +1,4 @@
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import {
   View,
@@ -12,9 +13,9 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import User from "iconsax-react-native/dist/cjs/User";
-import People from "iconsax-react-native/dist/cjs/People";
-import ArrowRight from "iconsax-react-native/dist/cjs/ArrowRight";
+
+
+
 import { register } from "../../lib/api";
 import PhoneInput from "../../components/PhoneInput";
 
@@ -157,7 +158,7 @@ export default function SignupScreen() {
                   marginRight: 16,
                 }}
               >
-                <User size={28} color={role === "patient" ? "#0D9488" : "#A3A3A3"} variant="Bold" />
+                <MaterialCommunityIcons name="account" size={28} color={role === "patient" ? "#0D9488" : "#A3A3A3"} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 16, fontWeight: "600", color: "#262626" }}>
@@ -208,7 +209,7 @@ export default function SignupScreen() {
                   marginRight: 16,
                 }}
               >
-                <People size={28} color={role === "caregiver" ? "#0D9488" : "#A3A3A3"} variant="Bold" />
+                <MaterialCommunityIcons name="account-group" size={28} color={role === "caregiver" ? "#0D9488" : "#A3A3A3"} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 16, fontWeight: "600", color: "#262626" }}>
@@ -256,7 +257,7 @@ export default function SignupScreen() {
                 <Text style={{ fontSize: 18, fontWeight: "600", color: "#FFFFFF", marginRight: 8 }}>
                   Continue
                 </Text>
-                <ArrowRight size={20} color="#FFFFFF" variant="Bold" />
+                <MaterialCommunityIcons name="arrow-right" size={20} color="#FFFFFF" />
               </>
             )}
           </Pressable>
