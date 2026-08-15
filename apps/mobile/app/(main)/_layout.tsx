@@ -4,9 +4,8 @@ import { useEffect } from "react";
 import { View, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Home from "iconsax-react-native/dist/cjs/Home";
-import Graph from "iconsax-react-native/dist/cjs/Graph";
 import Setting from "iconsax-react-native/dist/cjs/Setting";
-import Bluetooth from "iconsax-react-native/dist/cjs/Bluetooth";
+import Bluetooth2 from "iconsax-react-native/dist/cjs/Bluetooth2";
 
 function TabIcon({ icon: Icon, color, focused }: { icon: any; color: string; focused: boolean }) {
   return (
@@ -61,15 +60,8 @@ export default function MainLayout() {
       <Tabs.Screen
         name="devices"
         options={{
-          title: "Neuro",
-          tabBarIcon: ({ color, focused }) => <TabIcon icon={Graph} color={color} focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="pair"
-        options={{
-          title: "Pair",
-          tabBarIcon: ({ color, focused }) => <TabIcon icon={Bluetooth} color={color} focused={focused} />,
+          title: "Devices",
+          tabBarIcon: ({ color, focused }) => <TabIcon icon={Bluetooth2} color={color} focused={focused} />,
         }}
       />
       <Tabs.Screen
