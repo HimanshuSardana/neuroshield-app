@@ -5,6 +5,22 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import { swaggerUI } from "@hono/swagger-ui";
 import { apiReference } from "@scalar/hono-api-reference";
 import authRoutes from "./routes/auth";
+import voiceRoutes from "./routes/voice";
+
+// Load .env.local
+const envFile = Bun.file(".env.local");
+if (await envFile.exists()) {
+  const text = await envFile.text();
+  for (const line of text.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eqIdx = trimmed.indexOf("=");
+    if (eqIdx === -1) continue;
+    const key = trimmed.slice(0, eqIdx).trim();
+    const val = trimmed.slice(eqIdx + 1).trim();
+    if (!process.env[key]) process.env[key] = val;
+  }
+}
 
 export const app = new OpenAPIHono();
 
@@ -40,6 +56,7 @@ app.get("/swagger", swaggerUI({ url: "/openapi.json" }));
 // ── Routes ───────────────────────────────────────────────
 
 app.route("/", authRoutes);
+app.route("/", voiceRoutes);
 
 // Health check
 app.get("/health", (c) => {

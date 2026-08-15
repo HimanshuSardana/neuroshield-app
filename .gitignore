@@ -9,3 +9,4 @@ dist/
 .DS_Store
 *.db
 *.db-journal
+apps/backend/.env.local
