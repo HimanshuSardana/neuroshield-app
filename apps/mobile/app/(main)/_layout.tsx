@@ -2,6 +2,7 @@ import { Tabs, router } from "expo-router";
 import { useAuth } from "../../context/AuthContext";
 import { useEffect } from "react";
 import { View, Platform } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Home from "iconsax-react-native/dist/cjs/Home";
 import Document from "iconsax-react-native/dist/cjs/Document";
 import Graph from "iconsax-react-native/dist/cjs/Graph";
@@ -17,6 +18,7 @@ function TabIcon({ icon: Icon, color, focused }: { icon: any; color: string; foc
 
 export default function MainLayout() {
   const { isAuthenticated, isLoading } = useAuth();
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
@@ -34,8 +36,8 @@ export default function MainLayout() {
           backgroundColor: "#FFFFFF",
           borderTopColor: "#F5F5F5",
           borderTopWidth: 1,
-          height: Platform.OS === "ios" ? 88 : 64,
-          paddingBottom: Platform.OS === "ios" ? 28 : 8,
+          height: 60 + insets.bottom,
+          paddingBottom: insets.bottom,
           paddingTop: 8,
           elevation: 8,
           shadowColor: "#000",
