@@ -117,38 +117,40 @@ export async function* streamChat(
       return;
     }
 
-    const reader = res.body?.getReader();
-    const decoder = new TextDecoder();
-
-    if (!reader) {
-      yield "Error: No response stream";
+    const body = res.body;
+    if (!body) {
+      yield "Error: No response body";
       return;
     }
+
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
 
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
 
-      const chunk = decoder.decode(value, { stream: true });
-      const lines = chunk.split("\n");
+      buffer += decoder.decode(value, { stream: true });
+
+      // Process complete lines
+      const lines = buffer.split("\n");
+      buffer = lines.pop() || ""; // Keep incomplete line in buffer
 
       for (const line of lines) {
-        if (line.startsWith("data: ")) {
-          const data = line.slice(6);
-          if (data === "[DONE]") {
-            return;
+        const trimmed = line.trim();
+        if (!trimmed || !trimmed.startsWith("data:")) continue;
+
+        const data = trimmed.slice(5).trim();
+        if (data === "[DONE]") return;
+
+        try {
+          const parsed = JSON.parse(data);
+          const content = parsed.choices?.[0]?.delta?.content;
+          if (content) {
+            yield content;
           }
-          try {
-            // Handle SSE event format: "event: message\ndata: {...}"
-            // or simple format: "data: {...}"
-            const parsed = JSON.parse(data);
-            if (parsed.event === "message" && typeof parsed.data === "string") {
-              yield parsed.data;
-            } else if (typeof parsed === "string") {
-              yield parsed;
-            }
-          } catch {}
-        }
+        } catch {}
       }
     }
   } catch (err: any) {
