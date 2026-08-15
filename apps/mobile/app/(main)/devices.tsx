@@ -10,8 +10,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Audio } from "expo-av";
-import Mic from "iconsax-react-native/dist/cjs/Mic";
-import MicSlash from "iconsax-react-native/dist/cjs/MicSlash";
+import Microphone from "iconsax-react-native/dist/cjs/Microphone";
+import MicrophoneSlash from "iconsax-react-native/dist/cjs/MicrophoneSlash";
 import { useLanguage } from "../../context/LanguageContext";
 import { speechToText, textToSpeech, generateResponse, LANGUAGES } from "../../lib/sarvam";
 
@@ -276,9 +276,9 @@ export default function NeuroScreen() {
             {state === "processing" ? (
               <ActivityIndicator size="large" color="#FFFFFF" />
             ) : state === "recording" ? (
-              <MicSlash size={32} color="#EF4444" variant="Bold" />
+              <MicrophoneSlash size={32} color="#EF4444" variant="Bold" />
             ) : (
-              <Mic size={32} color="#FFFFFF" variant="Bold" />
+              <Microphone size={32} color="#FFFFFF" variant="Bold" />
             )}
           </Animated.View>
         </Pressable>
