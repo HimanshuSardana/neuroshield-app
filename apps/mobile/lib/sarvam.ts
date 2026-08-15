@@ -97,6 +97,7 @@ export async function generateResponse(
   message: string,
   language: string
 ): Promise<{ text?: string; error?: string }> {
+  console.log("[Chat] Sending language:", language);
   try {
     const res = await fetch(`${API_BASE}/voice/chat`, {
       method: "POST",
