@@ -1,35 +1,18 @@
 import React from "react";
-import {
-  View,
-  Text,
-  Pressable,
-  ScrollView,
-  Dimensions,
-} from "react-native";
+import { View, Text, Pressable, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../context/AuthContext";
 import Notification from "iconsax-react-native/dist/cjs/Notification";
-import ArrowRight2 from "iconsax-react-native/dist/cjs/ArrowRight2";
 import Heart from "iconsax-react-native/dist/cjs/Heart";
 import BatteryCharging from "iconsax-react-native/dist/cjs/BatteryCharging";
 import Graph from "iconsax-react-native/dist/cjs/Graph";
-import setting from "iconsax-react-native/dist/cjs/Setting";
-import Logout from "iconsax-react-native/dist/cjs/Logout";
-import { router } from "expo-router";
-
-const { width: SCREEN_W } = Dimensions.get("window");
 
 export default function MainIndex() {
-  const { user, logout } = useAuth();
-
-  const handleLogout = async () => {
-    await logout();
-    router.replace("/(auth)/login");
-  };
+  const { user } = useAuth();
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: "#F8FAFB" }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 20 }}>
         {/* Header */}
         <View
           style={{
@@ -47,38 +30,23 @@ export default function MainIndex() {
               {user?.name || "User"}
             </Text>
           </View>
-          <View style={{ flexDirection: "row", gap: 12 }}>
-            <Pressable
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: 22,
-                backgroundColor: "#FFFFFF",
-                alignItems: "center",
-                justifyContent: "center",
-                shadowColor: "#000",
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.05,
-                shadowRadius: 8,
-                elevation: 2,
-              }}
-            >
-              <Notification size={22} color="#404040" variant="Bulk" />
-            </Pressable>
-            <Pressable
-              onPress={handleLogout}
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: 22,
-                backgroundColor: "#FEF2F2",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Logout size={22} color="#EF4444" variant="Bulk" />
-            </Pressable>
-          </View>
+          <Pressable
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: 22,
+              backgroundColor: "#FFFFFF",
+              alignItems: "center",
+              justifyContent: "center",
+              shadowColor: "#000",
+              shadowOffset: { width: 0, height: 2 },
+              shadowOpacity: 0.05,
+              shadowRadius: 8,
+              elevation: 2,
+            }}
+          >
+            <Notification size={22} color="#404040" variant="Bulk" />
+          </Pressable>
         </View>
 
         {/* Role Badge */}
