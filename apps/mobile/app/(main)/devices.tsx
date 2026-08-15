@@ -95,6 +95,7 @@ export default function NeuroScreen() {
               if (player.isLoaded && !player.playing && player.currentTime > 0 && player.duration > 0) {
                 clearInterval(checkDone);
                 isPlayingRef.current = false;
+                try { player.remove(); } catch (e) {}
                 playerRef.current = null;
                 setState("idle");
                 resolve();
@@ -230,8 +231,10 @@ export default function NeuroScreen() {
     if (state === "speaking" && isPlayingRef.current) {
       isPlayingRef.current = false;
       if (playerRef.current) {
-        playerRef.current.stop();
-        playerRef.current.release();
+        try {
+          playerRef.current.pause();
+          playerRef.current.remove();
+        } catch (e) {}
         playerRef.current = null;
       }
     }
