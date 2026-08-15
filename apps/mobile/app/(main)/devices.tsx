@@ -20,7 +20,7 @@ import {
 import Microphone from "iconsax-react-native/dist/cjs/Microphone";
 import MicrophoneSlash from "iconsax-react-native/dist/cjs/MicrophoneSlash";
 import { useLanguage } from "../../context/LanguageContext";
-import { speechToText, textToSpeech, streamChat, LANGUAGES } from "../../lib/sarvam";
+import { speechToText, textToSpeech, generateResponse, LANGUAGES } from "../../lib/sarvam";
 
 type AgentState = "idle" | "recording" | "processing" | "speaking";
 
@@ -187,33 +187,22 @@ export default function NeuroScreen() {
       // Stream response
       setState("speaking");
       const agentMessageId = (Date.now() + 1).toString();
-      let responseText = "";
+      // Get AI response
+      const responseResult = await generateResponse(userText, language);
 
-      // Add empty agent message
-      setMessages((prev) => [
-        ...prev,
-        { id: agentMessageId, role: "agent", text: "" },
-      ]);
-
-      // Stream the response
-      for await (const chunk of streamChat(userText, language)) {
-        if (chunk.startsWith("Error:")) {
-          Alert.alert("Error", chunk);
-          setState("idle");
-          return;
-        }
-        responseText += chunk;
-        setMessages((prev) =>
-          prev.map((msg) =>
-            msg.id === agentMessageId ? { ...msg, text: responseText } : msg
-          )
-        );
-      }
-
-      if (!responseText) {
+      if (responseResult.error) {
+        Alert.alert("Error", responseResult.error);
         setState("idle");
         return;
       }
+
+      const responseText = responseResult.text || "I'm not sure how to respond.";
+
+      // Add agent message
+      setMessages((prev) => [
+        ...prev,
+        { id: agentMessageId, role: "agent", text: responseText },
+      ]);
 
       // TTS
       const ttsResult = await textToSpeech(responseText, language);

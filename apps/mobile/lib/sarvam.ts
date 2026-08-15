@@ -91,74 +91,7 @@ export async function textToSpeech(
   }
 }
 
-// ── Chat (Streaming) ─────────────────────────────────────
-
-export async function* streamChat(
-  message: string,
-  language: string
-): AsyncGenerator<string, void, unknown> {
-  try {
-    const res = await fetch(`${API_BASE}/voice/chat`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "ngrok-skip-browser-warning": "true",
-      },
-      body: JSON.stringify({
-        message,
-        language_code: language,
-        stream: true,
-      }),
-    });
-
-    if (!res.ok) {
-      const err = await res.json();
-      yield `Error: ${err.error || "Chat failed"}`;
-      return;
-    }
-
-    const body = res.body;
-    if (!body) {
-      yield "Error: No response body";
-      return;
-    }
-
-    const reader = body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      buffer += decoder.decode(value, { stream: true });
-
-      // Process complete lines
-      const lines = buffer.split("\n");
-      buffer = lines.pop() || ""; // Keep incomplete line in buffer
-
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed || !trimmed.startsWith("data:")) continue;
-
-        const data = trimmed.slice(5).trim();
-        if (data === "[DONE]") return;
-
-        try {
-          const parsed = JSON.parse(data);
-          const content = parsed.choices?.[0]?.delta?.content;
-          if (content) {
-            yield content;
-          }
-        } catch {}
-      }
-    }
-  } catch (err: any) {
-    yield `Error: ${err.message || "Network error"}`;
-  }
-}
-
-// ── Chat (Non-streaming) ─────────────────────────────────
+// ── Chat ─────────────────────────────────────────────────
 
 export async function generateResponse(
   message: string,
