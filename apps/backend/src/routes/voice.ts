@@ -125,16 +125,20 @@ const sttRoute = createRoute({
 
 app.openapi(sttRoute, async (c) => {
   try {
-    const formData = await c.req.formData();
-    const file = formData.get("file") as File;
-    const language_code = (formData.get("language_code") as string) || "en-IN";
+    const body = await c.req.parseBody();
+    const file = body["file"] as File;
+    const language_code = (body["language_code"] as string) || "en-IN";
 
     if (!file) {
       return c.json({ error: "No audio file provided" }, 400);
     }
 
+    // Convert file to array buffer and create new File for Sarvam
+    const arrayBuffer = await file.arrayBuffer();
+    const blob = new Blob([arrayBuffer], { type: file.type || "audio/m4a" });
+
     const sarvamFormData = new FormData();
-    sarvamFormData.append("file", file);
+    sarvamFormData.append("file", blob, file.name || "recording.m4a");
     sarvamFormData.append("model", "saarika:v2.5");
     sarvamFormData.append("language_code", language_code);
 
