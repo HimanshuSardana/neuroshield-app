@@ -2,6 +2,7 @@ import { Stack } from "expo-router";
 import { View, ActivityIndicator } from "react-native";
 import { OnboardingProvider, useOnboarding } from "../context/OnboardingContext";
 import { AuthProvider, useAuth } from "../context/AuthContext";
+import { LanguageProvider } from "../context/LanguageContext";
 
 function RootLayoutInner() {
   const { isLoading: onboardingLoading } = useOnboarding();
@@ -21,9 +22,11 @@ function RootLayoutInner() {
 export default function RootLayout() {
   return (
     <AuthProvider>
-      <OnboardingProvider>
-        <RootLayoutInner />
-      </OnboardingProvider>
+      <LanguageProvider>
+        <OnboardingProvider>
+          <RootLayoutInner />
+        </OnboardingProvider>
+      </LanguageProvider>
     </AuthProvider>
   );
 }

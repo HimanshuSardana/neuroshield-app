@@ -1,108 +1,288 @@
-import React from "react";
-import { View, Text, ScrollView, Pressable } from "react-native";
+import React, { useState, useRef, useCallback } from "react";
+import {
+  View,
+  Text,
+  Pressable,
+  Animated,
+  Alert,
+  ActivityIndicator,
+  ScrollView,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Bluetooth from "iconsax-react-native/dist/cjs/Bluetooth";
-import BatteryFull from "iconsax-react-native/dist/cjs/BatteryFull";
-import Wifi from "iconsax-react-native/dist/cjs/Wifi";
+import { Audio } from "expo-av";
+import Mic from "iconsax-react-native/dist/cjs/Mic";
+import MicSlash from "iconsax-react-native/dist/cjs/MicSlash";
+import { useLanguage } from "../../context/LanguageContext";
+import { speechToText, textToSpeech, generateResponse, LANGUAGES } from "../../lib/sarvam";
 
-export default function DevicesScreen() {
+type AgentState = "idle" | "recording" | "processing" | "speaking";
+
+interface Message {
+  id: string;
+  role: "user" | "agent";
+  text: string;
+}
+
+export default function NeuroScreen() {
+  const { language } = useLanguage();
+  const [state, setState] = useState<AgentState>("idle");
+  const [messages, setMessages] = useState<Message[]>([
+    {
+      id: "welcome",
+      role: "agent",
+      text: "Hello! I'm your NeuroShield AI assistant. Press and hold the mic button to speak.",
+    },
+  ]);
+
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+  const recordingRef = useRef<Audio.Recording | null>(null);
+  const soundRef = useRef<Audio.Sound | null>(null);
+
+  const startPulse = () => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, {
+          toValue: 1.2,
+          duration: 600,
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulseAnim, {
+          toValue: 1,
+          duration: 600,
+          useNativeDriver: true,
+        }),
+      ])
+    ).start();
+  };
+
+  const stopPulse = () => {
+    pulseAnim.stopAnimation();
+    pulseAnim.setValue(1);
+  };
+
+  const startRecording = useCallback(async () => {
+    try {
+      const permission = await Audio.requestPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert("Permission Required", "Please grant microphone access.");
+        return;
+      }
+
+      await Audio.setAudioModeAsync({
+        allowsRecordingIOS: true,
+        playsInSilentModeIOS: true,
+      });
+
+      const { recording } = await Audio.Recording.createAsync(
+        Audio.RecordingOptionsPresets.HIGH_QUALITY
+      );
+
+      recordingRef.current = recording;
+      setState("recording");
+      startPulse();
+    } catch (err) {
+      Alert.alert("Error", "Failed to start recording.");
+    }
+  }, []);
+
+  const stopRecording = useCallback(async () => {
+    stopPulse();
+
+    if (!recordingRef.current) {
+      setState("idle");
+      return;
+    }
+
+    setState("processing");
+
+    try {
+      await recordingRef.current.stopAndUnloadAsync();
+      const uri = recordingRef.current.getURI();
+      recordingRef.current = null;
+
+      if (!uri) {
+        setState("idle");
+        return;
+      }
+
+      // Transcribe with Sarvam STT
+      const sttResult = await speechToText(uri, language);
+
+      if (sttResult.error) {
+        Alert.alert("Error", sttResult.error);
+        setState("idle");
+        return;
+      }
+
+      const userText = sttResult.text || "I couldn't understand that.";
+
+      // Add user message
+      const userMessage: Message = {
+        id: Date.now().toString(),
+        role: "user",
+        text: userText,
+      };
+      setMessages((prev) => [...prev, userMessage]);
+
+      // Generate response
+      const responseText = generateResponse(userText, language);
+
+      // Add agent message
+      const agentMessage: Message = {
+        id: (Date.now() + 1).toString(),
+        role: "agent",
+        text: responseText,
+      };
+      setMessages((prev) => [...prev, agentMessage]);
+
+      // Speak response with Sarvam TTS
+      setState("speaking");
+      const ttsResult = await textToSpeech(responseText, language);
+
+      if (ttsResult.error) {
+        console.log("TTS Error:", ttsResult.error);
+        setState("idle");
+        return;
+      }
+
+      if (ttsResult.audioUri) {
+        const { sound } = await Audio.Sound.createAsync(
+          { uri: ttsResult.audioUri },
+          { shouldPlay: true }
+        );
+        soundRef.current = sound;
+
+        sound.setOnPlaybackStatusUpdate((status) => {
+          if (status.isLoaded && status.didJustFinish) {
+            setState("idle");
+          }
+        });
+      } else {
+        setState("idle");
+      }
+    } catch (err) {
+      Alert.alert("Error", "Something went wrong.");
+      setState("idle");
+    }
+  }, [language]);
+
+  const handlePressIn = () => {
+    if (state === "speaking") {
+      // Stop speaking
+      if (soundRef.current) {
+        soundRef.current.stopAsync();
+        soundRef.current = null;
+      }
+    }
+    startRecording();
+  };
+
+  const handlePressOut = () => {
+    if (state === "recording") {
+      stopRecording();
+    }
+  };
+
+  const languageName = LANGUAGES.find((l) => l.code === language)?.name || "English";
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: "#F8FAFB" }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
-        {/* Header */}
-        <View style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 20 }}>
-          <Text style={{ fontSize: 22, fontWeight: "700", color: "#262626" }}>Devices</Text>
-          <Text style={{ fontSize: 14, color: "#737373", marginTop: 4 }}>Manage your connected devices</Text>
-        </View>
+      {/* Header */}
+      <View style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12 }}>
+        <Text style={{ fontSize: 22, fontWeight: "700", color: "#262626" }}>Neuro</Text>
+        <Text style={{ fontSize: 14, color: "#737373", marginTop: 4 }}>
+          AI Voice Agent • {languageName}
+        </Text>
+      </View>
 
-        {/* Connected Device Card */}
-        <View
-          style={{
-            marginHorizontal: 20,
-            backgroundColor: "#FFFFFF",
-            borderRadius: 20,
-            padding: 20,
-            marginBottom: 20,
-            shadowColor: "#000",
-            shadowOffset: { width: 0, height: 2 },
-            shadowOpacity: 0.05,
-            shadowRadius: 8,
-            elevation: 2,
-          }}
-        >
-          <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 16 }}>
-            <View
-              style={{
-                width: 56,
-                height: 56,
-                borderRadius: 16,
-                backgroundColor: "#F0FDFA",
-                alignItems: "center",
-                justifyContent: "center",
-                marginRight: 14,
-              }}
-            >
-              <Bluetooth size={28} color="#0D9488" variant="Bold" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 16, fontWeight: "600", color: "#262626" }}>NeuroShield Pro</Text>
-              <View style={{ flexDirection: "row", alignItems: "center", marginTop: 4 }}>
-                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#22C55E", marginRight: 6 }} />
-                <Text style={{ fontSize: 13, color: "#22C55E", fontWeight: "500" }}>Connected</Text>
-              </View>
-            </View>
-          </View>
-
-          {/* Device Stats */}
-          <View style={{ flexDirection: "row", gap: 12 }}>
-            <View style={{ flex: 1, backgroundColor: "#F8FAFB", borderRadius: 12, padding: 12 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 4 }}>
-                <BatteryFull size={16} color="#22C55E" />
-                <Text style={{ fontSize: 12, color: "#737373", marginLeft: 6 }}>Battery</Text>
-              </View>
-              <Text style={{ fontSize: 16, fontWeight: "600", color: "#262626" }}>87%</Text>
-            </View>
-            <View style={{ flex: 1, backgroundColor: "#F8FAFB", borderRadius: 12, padding: 12 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 4 }}>
-                <Wifi size={16} color="#0D9488" />
-                <Text style={{ fontSize: 12, color: "#737373", marginLeft: 6 }}>Signal</Text>
-              </View>
-              <Text style={{ fontSize: 16, fontWeight: "600", color: "#262626" }}>Strong</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Add Device Button */}
-        <View style={{ paddingHorizontal: 20 }}>
-          <Pressable
+      {/* Messages */}
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 20 }}
+        showsVerticalScrollIndicator={false}
+      >
+        {messages.map((msg) => (
+          <View
+            key={msg.id}
             style={{
-              backgroundColor: "#FFFFFF",
-              borderRadius: 16,
-              padding: 20,
-              alignItems: "center",
-              borderWidth: 2,
-              borderColor: "#E5E5E5",
-              borderStyle: "dashed",
+              alignSelf: msg.role === "user" ? "flex-end" : "flex-start",
+              backgroundColor: msg.role === "user" ? "#0D9488" : "#FFFFFF",
+              borderRadius: 20,
+              borderBottomLeftRadius: msg.role === "agent" ? 4 : 20,
+              borderBottomRightRadius: msg.role === "user" ? 4 : 20,
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+              marginBottom: 12,
+              maxWidth: "85%",
+              shadowColor: "#000",
+              shadowOffset: { width: 0, height: 1 },
+              shadowOpacity: 0.05,
+              shadowRadius: 4,
+              elevation: 1,
             }}
           >
-            <View
+            <Text
               style={{
-                width: 48,
-                height: 48,
-                borderRadius: 24,
-                backgroundColor: "#F5F5F5",
-                alignItems: "center",
-                justifyContent: "center",
-                marginBottom: 12,
+                fontSize: 15,
+                color: msg.role === "user" ? "#FFFFFF" : "#262626",
+                lineHeight: 22,
               }}
             >
-              <Text style={{ fontSize: 24, color: "#737373" }}>+</Text>
-            </View>
-            <Text style={{ fontSize: 15, fontWeight: "600", color: "#404040" }}>Add New Device</Text>
-            <Text style={{ fontSize: 13, color: "#737373", marginTop: 4 }}>Pair a new NeuroShield device</Text>
-          </Pressable>
-        </View>
+              {msg.text}
+            </Text>
+          </View>
+        ))}
       </ScrollView>
+
+      {/* Push to Talk Button */}
+      <View style={{ alignItems: "center", paddingBottom: 40, paddingHorizontal: 20 }}>
+        {/* State Label */}
+        <Text
+          style={{
+            fontSize: 13,
+            fontWeight: "500",
+            color: state === "recording" ? "#EF4444" : state === "processing" ? "#F59E0B" : state === "speaking" ? "#0D9488" : "#737373",
+            marginBottom: 16,
+          }}
+        >
+          {state === "recording" && "🔴 Listening... Release to send"}
+          {state === "processing" && "⏳ Processing..."}
+          {state === "speaking" && "🔊 Agent is speaking..."}
+          {state === "idle" && "Press and hold to speak"}
+        </Text>
+
+        {/* Mic Button */}
+        <Pressable
+          onPressIn={handlePressIn}
+          onPressOut={handlePressOut}
+          disabled={state === "processing"}
+        >
+          <Animated.View
+            style={{
+              width: 80,
+              height: 80,
+              borderRadius: 40,
+              backgroundColor: state === "recording" ? "#FEE2E2" : state === "speaking" ? "#F0FDFA" : "#0D9488",
+              alignItems: "center",
+              justifyContent: "center",
+              transform: [{ scale: state === "recording" ? pulseAnim : 1 }],
+              shadowColor: state === "recording" ? "#EF4444" : "#0D9488",
+              shadowOffset: { width: 0, height: 4 },
+              shadowOpacity: 0.3,
+              shadowRadius: 8,
+              elevation: 8,
+            }}
+          >
+            {state === "processing" ? (
+              <ActivityIndicator size="large" color="#FFFFFF" />
+            ) : state === "recording" ? (
+              <MicSlash size={32} color="#EF4444" variant="Bold" />
+            ) : (
+              <Mic size={32} color="#FFFFFF" variant="Bold" />
+            )}
+          </Animated.View>
+        </Pressable>
+      </View>
     </SafeAreaView>
   );
 }
