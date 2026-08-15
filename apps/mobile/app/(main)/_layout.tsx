@@ -7,6 +7,7 @@ import Home from "iconsax-react-native/dist/cjs/Home";
 import Document from "iconsax-react-native/dist/cjs/Document";
 import Graph from "iconsax-react-native/dist/cjs/Graph";
 import Setting from "iconsax-react-native/dist/cjs/Setting";
+import Bluetooth from "iconsax-react-native/dist/cjs/Bluetooth";
 
 function TabIcon({ icon: Icon, color, focused }: { icon: any; color: string; focused: boolean }) {
   return (
@@ -70,6 +71,13 @@ export default function MainLayout() {
         options={{
           title: "Neuro",
           tabBarIcon: ({ color, focused }) => <TabIcon icon={Graph} color={color} focused={focused} />,
+        }}
+      />
+      <Tabs.Screen
+        name="pair"
+        options={{
+          title: "Pair",
+          tabBarIcon: ({ color, focused }) => <TabIcon icon={Bluetooth} color={color} focused={focused} />,
         }}
       />
       <Tabs.Screen

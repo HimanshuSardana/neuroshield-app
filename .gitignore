@@ -10,3 +10,11 @@ dist/
 *.db
 *.db-journal
 apps/backend/.env.local
+
+# Firmware (ESP32 / PlatformIO)
+.pio/
+.pioenvs/
+.piolibdeps/
+sdkconfig
+sdkconfig.old
+build/

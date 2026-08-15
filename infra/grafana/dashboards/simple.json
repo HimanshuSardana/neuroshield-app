@@ -1,0 +1,16 @@
+{
+  "title": "NeuroShield Voice API",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Test Panel",
+      "type": "text",
+      "gridPos": {"h": 4, "w": 12, "x": 0, "y": 0},
+      "options": {"content": "Dashboard is working!"}
+    }
+  ],
+  "tags": ["capstone"],
+  "timezone": "browser",
+  "time": {"from": "now-1h", "to": "now"},
+  "refresh": "10s"
+}

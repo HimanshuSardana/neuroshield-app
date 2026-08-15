@@ -1,4 +1,4 @@
-const API_BASE = "https://02e8-2409-40d1-b-ce02-26d8-bb6e-a098-9db6.ngrok-free.app";
+const API_BASE = "http://172.17.134.30:3001";
 
 interface ApiResponse<T> {
   data?: T;
