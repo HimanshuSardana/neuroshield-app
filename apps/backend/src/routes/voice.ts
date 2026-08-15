@@ -69,7 +69,7 @@ app.openapi(ttsRoute, async (c) => {
       },
       body: JSON.stringify({
         text,
-        target_language_code: language_code.split("-")[0],
+        target_language_code: language_code,
         config: {
           model: "bulbul",
           audio_format: "wav",
