@@ -9,7 +9,7 @@ import {
   ScrollView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Audio } from "expo-av";
+import { Audio } from "expo-audio";
 import Microphone from "iconsax-react-native/dist/cjs/Microphone";
 import MicrophoneSlash from "iconsax-react-native/dist/cjs/MicrophoneSlash";
 import { useLanguage } from "../../context/LanguageContext";
@@ -36,7 +36,7 @@ export default function NeuroScreen() {
 
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const recordingRef = useRef<Audio.Recording | null>(null);
-  const soundRef = useRef<Audio.Sound | null>(null);
+  const playerRef = useRef<Audio.Player | null>(null);
 
   const startPulse = () => {
     Animated.loop(
@@ -69,18 +69,24 @@ export default function NeuroScreen() {
       }
 
       await Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
+        allowsRecording: true,
       });
 
-      const { recording } = await Audio.Recording.createAsync(
-        Audio.RecordingOptionsPresets.HIGH_QUALITY
-      );
+      const recording = new Audio.Recording();
+      await recording.prepareToRecordAsync({
+        extension: ".m4a",
+        outputFormat: Audio.RecordingOutputFormat.MPEG_4,
+        sampleRate: 44100,
+        numberOfChannels: 1,
+        bitRate: 128000,
+      });
+      await recording.startAsync();
 
       recordingRef.current = recording;
       setState("recording");
       startPulse();
     } catch (err) {
+      console.log("Recording error:", err);
       Alert.alert("Error", "Failed to start recording.");
     }
   }, []);
@@ -96,7 +102,7 @@ export default function NeuroScreen() {
     setState("processing");
 
     try {
-      await recordingRef.current.stopAndUnloadAsync();
+      await recordingRef.current.stopAsync();
       const uri = recordingRef.current.getURI();
       recordingRef.current = null;
 
@@ -146,21 +152,23 @@ export default function NeuroScreen() {
       }
 
       if (ttsResult.audioUri) {
-        const { sound } = await Audio.Sound.createAsync(
-          { uri: ttsResult.audioUri },
-          { shouldPlay: true }
-        );
-        soundRef.current = sound;
+        const player = new Audio.Player(ttsResult.audioUri);
+        playerRef.current = player;
 
-        sound.setOnPlaybackStatusUpdate((status) => {
+        player.setOnPlaybackStatusUpdate((status) => {
           if (status.isLoaded && status.didJustFinish) {
             setState("idle");
+            player.unloadAsync();
+            playerRef.current = null;
           }
         });
+
+        await player.playAsync();
       } else {
         setState("idle");
       }
     } catch (err) {
+      console.log("Error:", err);
       Alert.alert("Error", "Something went wrong.");
       setState("idle");
     }
@@ -169,9 +177,10 @@ export default function NeuroScreen() {
   const handlePressIn = () => {
     if (state === "speaking") {
       // Stop speaking
-      if (soundRef.current) {
-        soundRef.current.stopAsync();
-        soundRef.current = null;
+      if (playerRef.current) {
+        playerRef.current.stopAsync();
+        playerRef.current.unloadAsync();
+        playerRef.current = null;
       }
     }
     startRecording();

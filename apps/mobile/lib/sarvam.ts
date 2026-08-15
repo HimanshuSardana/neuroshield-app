@@ -29,7 +29,7 @@ export async function speechToText(
     const formData = new FormData();
     formData.append("file", {
       uri: audioUri,
-      type: "audio/m4a",
+      type: "audio/x-m4a",
       name: "recording.m4a",
     } as any);
     formData.append("model", "saarika:v2.5");
