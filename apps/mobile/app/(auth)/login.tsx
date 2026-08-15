@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import {
   View,
   Text,
-  TextInput,
   Pressable,
   ScrollView,
   KeyboardAvoidingView,
@@ -14,23 +13,15 @@ import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import ArrowRight from "iconsax-react-native/dist/cjs/ArrowRight";
 import { login } from "../../lib/api";
+import PhoneInput from "../../components/PhoneInput";
 
 export default function LoginScreen() {
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState("+91");
   const [loading, setLoading] = useState(false);
-
-  const formatPhone = (text: string) => {
-    const cleaned = text.replace(/[^0-9+]/g, "");
-    if (/^[9876]/.test(cleaned) && !cleaned.startsWith("+")) {
-      setPhone("+91" + cleaned);
-    } else {
-      setPhone(cleaned);
-    }
-  };
 
   const handleLogin = async () => {
     if (!phone.startsWith("+") || phone.length < 10) {
-      Alert.alert("Error", "Please enter a valid phone number with country code");
+      Alert.alert("Error", "Please enter a valid phone number");
       return;
     }
 
@@ -83,28 +74,16 @@ export default function LoginScreen() {
             </Text>
           </View>
 
-          {/* Phone Input */}
+          {/* Phone Input with Country Code */}
           <View style={{ marginBottom: 32 }}>
             <Text style={{ fontSize: 14, fontWeight: "600", color: "#404040", marginBottom: 8 }}>
               Phone Number
             </Text>
-            <TextInput
+            <PhoneInput
               value={phone}
-              onChangeText={formatPhone}
-              placeholder="+91 98765 43210"
-              placeholderTextColor="#A3A3A3"
-              keyboardType="phone-pad"
+              onChangeText={setPhone}
+              placeholder="98765 43210"
               autoFocus
-              style={{
-                backgroundColor: "#F5F5F5",
-                borderRadius: 12,
-                paddingHorizontal: 16,
-                paddingVertical: 16,
-                fontSize: 16,
-                color: "#262626",
-                borderWidth: 1,
-                borderColor: "#E5E5E5",
-              }}
             />
           </View>
 

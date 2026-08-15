@@ -16,25 +16,15 @@ import User from "iconsax-react-native/dist/cjs/User";
 import People from "iconsax-react-native/dist/cjs/People";
 import ArrowRight from "iconsax-react-native/dist/cjs/ArrowRight";
 import { register } from "../../lib/api";
+import PhoneInput from "../../components/PhoneInput";
 
 type Role = "patient" | "caregiver";
 
 export default function SignupScreen() {
   const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState("+91");
   const [role, setRole] = useState<Role | null>(null);
   const [loading, setLoading] = useState(false);
-
-  const formatPhone = (text: string) => {
-    // Allow only digits and +
-    const cleaned = text.replace(/[^0-9+]/g, "");
-    // Auto-add +91 if user starts with 9/8/7/6
-    if (/^[9876]/.test(cleaned) && !cleaned.startsWith("+")) {
-      setPhone("+91" + cleaned);
-    } else {
-      setPhone(cleaned);
-    }
-  };
 
   const handleSignup = async () => {
     if (!name.trim()) {
@@ -42,7 +32,7 @@ export default function SignupScreen() {
       return;
     }
     if (!phone.startsWith("+") || phone.length < 10) {
-      Alert.alert("Error", "Please enter a valid phone number with country code");
+      Alert.alert("Error", "Please enter a valid phone number");
       return;
     }
     if (!role) {
@@ -123,27 +113,15 @@ export default function SignupScreen() {
             />
           </View>
 
-          {/* Phone Input */}
+          {/* Phone Input with Country Code */}
           <View style={{ marginBottom: 24 }}>
             <Text style={{ fontSize: 14, fontWeight: "600", color: "#404040", marginBottom: 8 }}>
               Phone Number
             </Text>
-            <TextInput
+            <PhoneInput
               value={phone}
-              onChangeText={formatPhone}
-              placeholder="+91 98765 43210"
-              placeholderTextColor="#A3A3A3"
-              keyboardType="phone-pad"
-              style={{
-                backgroundColor: "#F5F5F5",
-                borderRadius: 12,
-                paddingHorizontal: 16,
-                paddingVertical: 16,
-                fontSize: 16,
-                color: "#262626",
-                borderWidth: 1,
-                borderColor: "#E5E5E5",
-              }}
+              onChangeText={setPhone}
+              placeholder="98765 43210"
             />
           </View>
 
