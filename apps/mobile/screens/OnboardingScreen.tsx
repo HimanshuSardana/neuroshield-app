@@ -149,7 +149,7 @@ export default function OnboardingScreen() {
   const handleButtonPress = async () => {
     if (isLast) {
       await completeOnboarding();
-      router.replace("/(main)");
+      router.replace("/(auth)/signup");
     } else {
       goTo(current + 1);
     }
@@ -207,11 +207,11 @@ export default function OnboardingScreen() {
         onPress={() => selectRole("patient")}
       />
       <RoleCard
-        selected={role === "caretaker"}
+        selected={role === "caregiver"}
         icon={People}
-        title="I'm a Caretaker"
+        title="I'm a Caregiver"
         subtitle="Monitor someone I care for"
-        onPress={() => selectRole("caretaker")}
+        onPress={() => selectRole("caregiver")}
       />
     </View>
   );

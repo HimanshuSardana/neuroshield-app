@@ -1,11 +1,13 @@
 import { Stack } from "expo-router";
 import { View, ActivityIndicator } from "react-native";
 import { OnboardingProvider, useOnboarding } from "../context/OnboardingContext";
+import { AuthProvider, useAuth } from "../context/AuthContext";
 
 function RootLayoutInner() {
-  const { isLoading } = useOnboarding();
+  const { isLoading: onboardingLoading } = useOnboarding();
+  const { isLoading: authLoading } = useAuth();
 
-  if (isLoading) {
+  if (onboardingLoading || authLoading) {
     return (
       <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "#FAFAFA" }}>
         <ActivityIndicator size="large" color="#0D9488" />
@@ -18,8 +20,10 @@ function RootLayoutInner() {
 
 export default function RootLayout() {
   return (
-    <OnboardingProvider>
-      <RootLayoutInner />
-    </OnboardingProvider>
+    <AuthProvider>
+      <OnboardingProvider>
+        <RootLayoutInner />
+      </OnboardingProvider>
+    </AuthProvider>
   );
 }
