@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
+import { streamSSE } from "hono/streaming";
 
 const app = new OpenAPIHono();
 
@@ -25,6 +26,12 @@ const SttRequestSchema = z.object({
 
 const SttResponseSchema = z.object({
   transcript: z.string(),
+});
+
+const ChatRequestSchema = z.object({
+  message: z.string().min(1),
+  language_code: z.string().default("en-IN"),
+  stream: z.boolean().default(false),
 });
 
 const ErrorResponse = z.object({
@@ -123,7 +130,6 @@ app.openapi(sttRoute, async (c) => {
   try {
     const { audio_base64, language_code } = c.req.valid("json");
 
-    // Convert base64 to Blob
     const binaryString = atob(audio_base64);
     const bytes = new Uint8Array(binaryString.length);
     for (let i = 0; i < binaryString.length; i++) {
@@ -158,16 +164,7 @@ app.openapi(sttRoute, async (c) => {
   }
 });
 
-// ── Simple AI Response Route ─────────────────────────────
-
-const chatRequestSchema = z.object({
-  message: z.string().min(1),
-  language_code: z.string().default("en-IN"),
-});
-
-const chatResponseSchema = z.object({
-  response: z.string(),
-});
+// ── Chat Route (Non-streaming) ───────────────────────────
 
 const chatRoute = createRoute({
   method: "post",
@@ -177,21 +174,89 @@ const chatRoute = createRoute({
   description: "Generates an AI response based on user message and language.",
   request: {
     body: {
-      content: { "application/json": { schema: chatRequestSchema } },
+      content: { "application/json": { schema: ChatRequestSchema } },
       required: true,
     },
   },
   responses: {
     200: {
-      content: { "application/json": { schema: chatResponseSchema } },
+      content: { "application/json": { schema: z.object({ response: z.string() }) } },
       description: "AI response",
     },
   },
 });
 
 app.openapi(chatRoute, async (c) => {
-  const { message, language_code } = c.req.valid("json");
+  const { message, language_code, stream } = c.req.valid("json");
 
+  // Streaming response
+  if (stream) {
+    return streamSSE(c, async (stream) => {
+      try {
+        const res = await fetch(`${SARVAM_BASE}/v1/chat/completions`, {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${SARVAM_API_KEY}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: "sarvam-105b",
+            messages: [
+              {
+                role: "system",
+                content: `You are a helpful healthcare AI assistant called NeuroShield. Respond in the same language the user speaks. Keep responses concise (1-2 sentences max). Language: ${language_code}`,
+              },
+              { role: "user", content: message },
+            ],
+            language_code,
+            stream: true,
+          }),
+        });
+
+        if (!res.ok) {
+          const err = await res.json();
+          await stream.writeSSE({ data: JSON.stringify({ error: err.error?.message }), event: "error" });
+          return;
+        }
+
+        const reader = res.body?.getReader();
+        const decoder = new TextDecoder();
+
+        if (reader) {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            const chunk = decoder.decode(value, { stream: true });
+            const lines = chunk.split("\n").filter((l) => l.startsWith("data: "));
+
+            for (const line of lines) {
+              const data = line.slice(6);
+              if (data === "[DONE]") {
+                await stream.writeSSE({ data: "[DONE]", event: "done" });
+                return;
+              }
+
+              try {
+                const parsed = JSON.parse(data);
+                const content = parsed.choices?.[0]?.delta?.content;
+                if (content) {
+                  await stream.writeSSE({ data: content, event: "message" });
+                }
+              } catch {}
+            }
+          }
+        }
+
+        await stream.writeSSE({ data: "[DONE]", event: "done" });
+      } catch (err: any) {
+        console.error("[Chat Stream Error]", err);
+        await stream.writeSSE({ data: JSON.stringify({ error: err.message }), event: "error" });
+      }
+    });
+  }
+
+  // Non-streaming response
   try {
     const res = await fetch(`${SARVAM_BASE}/v1/chat/completions`, {
       method: "POST",
@@ -204,11 +269,11 @@ app.openapi(chatRoute, async (c) => {
         messages: [
           {
             role: "system",
-            content: `You are a helpful healthcare AI assistant called NeuroShield. Respond in the same language the user speaks. Keep responses concise and helpful. Language code: ${language_code}`,
+            content: `You are a helpful healthcare AI assistant called NeuroShield. Respond in the same language the user speaks. Keep responses concise (1-2 sentences max). Language: ${language_code}`,
           },
           { role: "user", content: message },
         ],
-        language_code: language_code,
+        language_code,
       }),
     });
 

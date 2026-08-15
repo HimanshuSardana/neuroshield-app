@@ -15,11 +15,12 @@ import {
   RecordingPresets,
   requestRecordingPermissionsAsync,
   createAudioPlayer,
+  AudioPlayer,
 } from "expo-audio";
 import Microphone from "iconsax-react-native/dist/cjs/Microphone";
 import MicrophoneSlash from "iconsax-react-native/dist/cjs/MicrophoneSlash";
 import { useLanguage } from "../../context/LanguageContext";
-import { speechToText, textToSpeech, generateResponse, LANGUAGES } from "../../lib/sarvam";
+import { speechToText, textToSpeech, streamChat, LANGUAGES } from "../../lib/sarvam";
 
 type AgentState = "idle" | "recording" | "processing" | "speaking";
 
@@ -41,9 +42,9 @@ export default function NeuroScreen() {
   ]);
 
   const pulseAnim = useRef(new Animated.Value(1)).current;
-  const playerRef = useRef<any>(null);
+  const playerRef = useRef<AudioPlayer | null>(null);
   const preparedRef = useRef(false);
-  const intervalsRef = useRef<{ waitForLoad?: NodeJS.Timeout; checkPlayback?: NodeJS.Timeout }>({});
+  const isPlayingRef = useRef(false);
 
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(recorder);
@@ -70,6 +71,58 @@ export default function NeuroScreen() {
     pulseAnim.setValue(1);
   };
 
+  const playAudio = async (uri: string): Promise<void> => {
+    return new Promise((resolve) => {
+      try {
+        const player = createAudioPlayer(uri);
+        playerRef.current = player;
+        isPlayingRef.current = true;
+
+        // Wait for load then play
+        const checkReady = setInterval(() => {
+          if (player.isLoaded) {
+            clearInterval(checkReady);
+            player.play();
+
+            // Check for completion
+            const checkDone = setInterval(() => {
+              if (!isPlayingRef.current || !playerRef.current) {
+                clearInterval(checkDone);
+                resolve();
+                return;
+              }
+              // Audio finished when not playing and we've progressed
+              if (player.isLoaded && !player.playing && player.currentTime > 0) {
+                clearInterval(checkDone);
+                isPlayingRef.current = false;
+                playerRef.current = null;
+                setState("idle");
+                resolve();
+              }
+            }, 100);
+          }
+        }, 50);
+
+        // Timeout fallback - stop after 30 seconds
+        setTimeout(() => {
+          if (isPlayingRef.current) {
+            clearInterval(checkReady);
+            isPlayingRef.current = false;
+            playerRef.current = null;
+            setState("idle");
+            resolve();
+          }
+        }, 30000);
+      } catch (err) {
+        console.log("Playback error:", err);
+        isPlayingRef.current = false;
+        playerRef.current = null;
+        setState("idle");
+        resolve();
+      }
+    });
+  };
+
   const startRecording = useCallback(async () => {
     try {
       const { granted } = await requestRecordingPermissionsAsync();
@@ -78,7 +131,6 @@ export default function NeuroScreen() {
         return;
       }
 
-      // Only prepare if not already prepared and not recording
       if (!preparedRef.current && !recorderState.isRecording) {
         await recorder.prepareToRecordAsync();
         preparedRef.current = true;
@@ -113,7 +165,7 @@ export default function NeuroScreen() {
         return;
       }
 
-      // Transcribe with backend STT
+      // Transcribe
       const sttResult = await speechToText(uri, language);
 
       if (sttResult.error) {
@@ -132,20 +184,38 @@ export default function NeuroScreen() {
       };
       setMessages((prev) => [...prev, userMessage]);
 
-      // Generate response via backend
-      const responseResult = await generateResponse(userText, language);
-      const responseText = responseResult.text || "I'm not sure how to respond.";
-
-      // Add agent message
-      const agentMessage: Message = {
-        id: (Date.now() + 1).toString(),
-        role: "agent",
-        text: responseText,
-      };
-      setMessages((prev) => [...prev, agentMessage]);
-
-      // Speak response via backend TTS
+      // Stream response
       setState("speaking");
+      const agentMessageId = (Date.now() + 1).toString();
+      let responseText = "";
+
+      // Add empty agent message
+      setMessages((prev) => [
+        ...prev,
+        { id: agentMessageId, role: "agent", text: "" },
+      ]);
+
+      // Stream the response
+      for await (const chunk of streamChat(userText, language)) {
+        if (chunk.startsWith("Error:")) {
+          Alert.alert("Error", chunk);
+          setState("idle");
+          return;
+        }
+        responseText += chunk;
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === agentMessageId ? { ...msg, text: responseText } : msg
+          )
+        );
+      }
+
+      if (!responseText) {
+        setState("idle");
+        return;
+      }
+
+      // TTS
       const ttsResult = await textToSpeech(responseText, language);
 
       if (ttsResult.error) {
@@ -155,37 +225,7 @@ export default function NeuroScreen() {
       }
 
       if (ttsResult.audioUri) {
-        console.log("[TTS] Playing audio from:", ttsResult.audioUri);
-        const player = createAudioPlayer(ttsResult.audioUri);
-        playerRef.current = player;
-
-        // Clear any existing intervals
-        if (intervalsRef.current.waitForLoad) clearInterval(intervalsRef.current.waitForLoad);
-        if (intervalsRef.current.checkPlayback) clearInterval(intervalsRef.current.checkPlayback);
-
-        // Wait for player to load before playing
-        intervalsRef.current.waitForLoad = setInterval(() => {
-          if (player.isLoaded) {
-            clearInterval(intervalsRef.current.waitForLoad);
-            console.log("[TTS] Audio loaded, playing...");
-            player.play();
-          }
-        }, 50);
-
-        // Poll for completion
-        intervalsRef.current.checkPlayback = setInterval(() => {
-          if (!playerRef.current) {
-            clearInterval(intervalsRef.current.checkPlayback);
-            return;
-          }
-          // Check if audio finished playing
-          if (player.isLoaded && !player.playing && player.currentTime >= player.duration - 0.1) {
-            clearInterval(intervalsRef.current.checkPlayback);
-            console.log("[TTS] Playback finished");
-            setState("idle");
-            playerRef.current = null;
-          }
-        }, 200);
+        await playAudio(ttsResult.audioUri);
       } else {
         setState("idle");
       }
@@ -197,8 +237,9 @@ export default function NeuroScreen() {
   }, [language, recorder, recorderState]);
 
   const handlePressIn = () => {
-    if (state === "speaking") {
-      // Stop speaking
+    // Stop current playback
+    if (state === "speaking" && isPlayingRef.current) {
+      isPlayingRef.current = false;
       if (playerRef.current) {
         playerRef.current.stop();
         playerRef.current.release();
@@ -259,7 +300,7 @@ export default function NeuroScreen() {
                 lineHeight: 22,
               }}
             >
-              {msg.text}
+              {msg.text || "..."}
             </Text>
           </View>
         ))}
@@ -278,7 +319,7 @@ export default function NeuroScreen() {
         >
           {state === "recording" && "🔴 Listening... Release to send"}
           {state === "processing" && "⏳ Processing..."}
-          {state === "speaking" && "🔊 Agent is speaking..."}
+          {state === "speaking" && "🔊 Agent is speaking... Tap to stop"}
           {state === "idle" && "Press and hold to speak"}
         </Text>
 
