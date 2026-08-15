@@ -92,14 +92,14 @@ export default function NeuroScreen() {
                 return;
               }
               // Audio finished when not playing and we've progressed
-              if (player.isLoaded && !player.playing && player.currentTime > 0) {
+              if (player.isLoaded && !player.playing && player.currentTime > 0 && player.duration > 0) {
                 clearInterval(checkDone);
                 isPlayingRef.current = false;
                 playerRef.current = null;
                 setState("idle");
                 resolve();
               }
-            }, 100);
+            }, 50);
           }
         }, 50);
 

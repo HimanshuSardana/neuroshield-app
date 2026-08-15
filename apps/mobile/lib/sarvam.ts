@@ -1,6 +1,6 @@
 import { readAsStringAsync, writeAsStringAsync, EncodingType, cacheDirectory } from "expo-file-system/legacy";
 
-const API_BASE = "https://02e8-2409-40d1-b-ce02-26d8-bb6e-a098-9db6.ngrok-free.app";
+const API_BASE = "https://e4b9-2409-40d1-b-ce02-26d8-bb6e-a098-9db6.ngrok-free.app";
 
 // ── Language Codes ───────────────────────────────────────
 
