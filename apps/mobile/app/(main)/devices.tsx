@@ -43,6 +43,7 @@ export default function NeuroScreen() {
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const playerRef = useRef<any>(null);
   const preparedRef = useRef(false);
+  const intervalsRef = useRef<{ waitForLoad?: NodeJS.Timeout; checkPlayback?: NodeJS.Timeout }>({});
 
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(recorder);
@@ -158,23 +159,29 @@ export default function NeuroScreen() {
         const player = createAudioPlayer(ttsResult.audioUri);
         playerRef.current = player;
 
+        // Clear any existing intervals
+        if (intervalsRef.current.waitForLoad) clearInterval(intervalsRef.current.waitForLoad);
+        if (intervalsRef.current.checkPlayback) clearInterval(intervalsRef.current.checkPlayback);
+
         // Wait for player to load before playing
-        const waitForLoad = setInterval(() => {
+        intervalsRef.current.waitForLoad = setInterval(() => {
           if (player.isLoaded) {
-            clearInterval(waitForLoad);
+            clearInterval(intervalsRef.current.waitForLoad);
             console.log("[TTS] Audio loaded, playing...");
             player.play();
           }
         }, 50);
 
         // Poll for completion
-        const checkPlayback = setInterval(() => {
+        intervalsRef.current.checkPlayback = setInterval(() => {
           if (!playerRef.current) {
-            clearInterval(checkPlayback);
+            clearInterval(intervalsRef.current.checkPlayback);
             return;
           }
-          if (player.isLoaded && !player.playing && player.currentTime > 0) {
-            clearInterval(checkPlayback);
+          // Check if audio finished playing
+          if (player.isLoaded && !player.playing && player.currentTime >= player.duration - 0.1) {
+            clearInterval(intervalsRef.current.checkPlayback);
+            console.log("[TTS] Playback finished");
             setState("idle");
             playerRef.current = null;
           }
