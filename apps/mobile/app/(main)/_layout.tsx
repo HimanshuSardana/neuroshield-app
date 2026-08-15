@@ -4,8 +4,8 @@ import { useEffect } from "react";
 import { View, Platform } from "react-native";
 import Home from "iconsax-react-native/dist/cjs/Home";
 import Document from "iconsax-react-native/dist/cjs/Document";
-import Bluetooth from "iconsax-react-native/dist/cjs/Bluetooth";
-import User from "iconsax-react-native/dist/cjs/User";
+import Graph from "iconsax-react-native/dist/cjs/Graph";
+import Setting from "iconsax-react-native/dist/cjs/Setting";
 
 function TabIcon({ icon: Icon, color, focused }: { icon: any; color: string; focused: boolean }) {
   return (
@@ -52,29 +52,29 @@ export default function MainLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: "Home",
+          title: "Dashboard",
           tabBarIcon: ({ color, focused }) => <TabIcon icon={Home} color={color} focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="records"
         options={{
-          title: "Records",
+          title: "Sessions",
           tabBarIcon: ({ color, focused }) => <TabIcon icon={Document} color={color} focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="devices"
         options={{
-          title: "Devices",
-          tabBarIcon: ({ color, focused }) => <TabIcon icon={Bluetooth} color={color} focused={focused} />,
+          title: "Neuro",
+          tabBarIcon: ({ color, focused }) => <TabIcon icon={Graph} color={color} focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
-          title: "Profile",
-          tabBarIcon: ({ color, focused }) => <TabIcon icon={User} color={color} focused={focused} />,
+          title: "Settings",
+          tabBarIcon: ({ color, focused }) => <TabIcon icon={Setting} color={color} focused={focused} />,
         }}
       />
     </Tabs>
