@@ -1,51 +1,15 @@
 import { Hono } from "hono";
-import { z } from "zod";
-import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
+import { stream } from "hono/streaming";
 
-const app = new OpenAPIHono();
+const app = new Hono();
 
 const SARVAM_API_KEY = process.env.SARVAM_API_KEY;
 const SARVAM_BASE = "https://api.sarvam.ai";
 
-// ── Schemas ──────────────────────────────────────────────
-
-const TtsRequestSchema = z.object({
-  text: z.string().min(1, "Text is required"),
-  language_code: z.string().default("en-IN"),
-});
-
-const SttRequestSchema = z.object({
-  audio_base64: z.string().min(1, "Audio data is required"),
-  language_code: z.string().default("en-IN"),
-});
-
-const ChatRequestSchema = z.object({
-  message: z.string().min(1),
-  language_code: z.string().default("en-IN"),
-  stream: z.boolean().default(false),
-});
-
 // ── TTS Route ────────────────────────────────────────────
 
-const ttsRoute = createRoute({
-  method: "post",
-  path: "/voice/tts",
-  tags: ["Voice"],
-  summary: "Text to Speech",
-  request: {
-    body: {
-      content: { "application/json": { schema: TtsRequestSchema } },
-      required: true,
-    },
-  },
-  responses: {
-    200: { description: "Audio returned as base64" },
-    500: { description: "TTS failed" },
-  },
-});
-
-app.openapi(ttsRoute, async (c) => {
-  const { text, language_code } = c.req.valid("json");
+app.post("/voice/tts", async (c) => {
+  const { text, language_code } = await c.req.json();
 
   try {
     const res = await fetch(`${SARVAM_BASE}/text-to-speech`, {
@@ -82,26 +46,9 @@ app.openapi(ttsRoute, async (c) => {
 
 // ── STT Route ────────────────────────────────────────────
 
-const sttRoute = createRoute({
-  method: "post",
-  path: "/voice/stt",
-  tags: ["Voice"],
-  summary: "Speech to Text",
-  request: {
-    body: {
-      content: { "application/json": { schema: SttRequestSchema } },
-      required: true,
-    },
-  },
-  responses: {
-    200: { description: "Transcribed text" },
-    500: { description: "STT failed" },
-  },
-});
-
-app.openapi(sttRoute, async (c) => {
+app.post("/voice/stt", async (c) => {
   try {
-    const { audio_base64, language_code } = c.req.valid("json");
+    const { audio_base64, language_code } = await c.req.json();
 
     const binaryString = atob(audio_base64);
     const bytes = new Uint8Array(binaryString.length);
@@ -137,26 +84,10 @@ app.openapi(sttRoute, async (c) => {
   }
 });
 
-// ── Chat Route ───────────────────────────────────────────
+// ── Chat Route (Streaming) ───────────────────────────────
 
-const chatRoute = createRoute({
-  method: "post",
-  path: "/voice/chat",
-  tags: ["Voice"],
-  summary: "Chat with AI",
-  request: {
-    body: {
-      content: { "application/json": { schema: ChatRequestSchema } },
-      required: true,
-    },
-  },
-  responses: {
-    200: { description: "AI response" },
-  },
-});
-
-app.openapi(chatRoute, async (c) => {
-  const { message, language_code, stream } = c.req.valid("json");
+app.post("/voice/chat", async (c) => {
+  const { message, language_code, stream: shouldStream } = await c.req.json();
 
   const sarvamBody = {
     model: "sarvam-105b",
@@ -168,7 +99,7 @@ app.openapi(chatRoute, async (c) => {
       { role: "user", content: message },
     ],
     language_code,
-    stream,
+    stream: shouldStream,
   };
 
   try {
@@ -187,52 +118,39 @@ app.openapi(chatRoute, async (c) => {
       return c.json({ error: err.error?.message || "Chat failed" }, 500);
     }
 
-    // Streaming: pipe directly from Sarvam
-    if (stream) {
-      c.header("Content-Type", "text/event-stream");
-      c.header("Cache-Control", "no-cache");
-      c.header("Connection", "keep-alive");
-
-      const reader = res.body?.getReader();
-      if (!reader) {
-        return c.json({ error: "No stream" }, 500);
-      }
-
-      const encoder = new TextEncoder();
-      const decoder = new TextDecoder();
-
-      return new Response(
-        new ReadableStream({
-          async start(controller) {
-            try {
-              while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-
-                const chunk = decoder.decode(value, { stream: true });
-                controller.enqueue(encoder.encode(chunk));
-              }
-            } catch (err) {
-              console.error("[Chat Stream Error]", err);
-            } finally {
-              controller.close();
-            }
-          },
-        }),
-        {
-          headers: {
-            "Content-Type": "text/event-stream",
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-          },
-        }
-      );
+    // Non-streaming
+    if (!shouldStream) {
+      const data = await res.json();
+      const response = data.choices[0]?.message?.content || "I'm not sure how to respond.";
+      return c.json({ response });
     }
 
-    // Non-streaming
-    const data = await res.json();
-    const response = data.choices[0]?.message?.content || "I'm not sure how to respond.";
-    return c.json({ response });
+    // Streaming: pipe directly using Hono's stream helper
+    c.header("Content-Type", "text/event-stream");
+    c.header("Cache-Control", "no-cache");
+    c.header("Connection", "keep-alive");
+
+    return stream(c, async (stream) => {
+      const reader = res.body?.getReader();
+      if (!reader) {
+        stream.write("data: {\"error\": \"No stream\"}\n\n");
+        return;
+      }
+
+      const decoder = new TextDecoder();
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          const chunk = decoder.decode(value, { stream: true });
+          await stream.write(chunk);
+        }
+      } catch (err) {
+        console.error("[Chat Stream Error]", err);
+      }
+    });
   } catch (err: any) {
     console.error("[Chat Error]", err);
     return c.json({ error: err.message || "Network error" }, 500);
