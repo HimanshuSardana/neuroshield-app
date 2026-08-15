@@ -10,6 +10,7 @@ import {
   Platform,
   PermissionsAndroid,
   Linking,
+  RefreshControl,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BleManager, Device } from "react-native-ble-plx";
@@ -122,6 +123,7 @@ async function requestPermissions(): Promise<boolean> {
 export default function PairScreen() {
   const [devices, setDevices] = useState<Device[]>([]);
   const [scanning, setScanning] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [requestingPerm, setRequestingPerm] = useState(false);
   const [connectedId, setConnectedId] = useState<string | null>(null);
 
@@ -316,6 +318,19 @@ export default function PairScreen() {
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
         contentContainerStyle={styles.list}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing || scanning}
+            onRefresh={() => {
+              if (!scanning && !requestingPerm) {
+                setRefreshing(true);
+                startScan().finally(() => setRefreshing(false));
+              }
+            }}
+            colors={["#0D9488"]}
+            tintColor="#0D9488"
+          />
+        }
         ListEmptyComponent={
           <View style={styles.emptyState}>
             {scanning ? (
@@ -337,25 +352,6 @@ export default function PairScreen() {
         }
       />
 
-      {/* Scan Button */}
-      <View style={styles.footer}>
-        <Pressable
-          style={[styles.scanButton, (scanning || requestingPerm) && styles.scanButtonActive]}
-          onPress={() => {
-            if (!scanning && !requestingPerm) startScan();
-          }}
-          disabled={scanning || requestingPerm}
-        >
-          {scanning || requestingPerm ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : (
-            <Refresh size={20} color="#FFFFFF" variant="Linear" />
-          )}
-          <Text style={styles.scanButtonText}>
-            {requestingPerm ? "Requesting permissions..." : scanning ? "Scanning..." : "Scan Again"}
-          </Text>
-        </Pressable>
-      </View>
     </SafeAreaView>
   );
 }
@@ -453,26 +449,5 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: "#737373",
     marginTop: 16,
-  },
-  footer: {
-    paddingHorizontal: 20,
-    paddingBottom: 20,
-  },
-  scanButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#0D9488",
-    borderRadius: 12,
-    paddingVertical: 14,
-    gap: 8,
-  },
-  scanButtonActive: {
-    backgroundColor: "#14B8A6",
-  },
-  scanButtonText: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: "#FFFFFF",
   },
 });
