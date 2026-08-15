@@ -6,7 +6,7 @@ import { swaggerUI } from "@hono/swagger-ui";
 import { apiReference } from "@scalar/hono-api-reference";
 import authRoutes from "./routes/auth";
 
-const app = new OpenAPIHono();
+export const app = new OpenAPIHono();
 
 // ── Middleware ────────────────────────────────────────────
 
