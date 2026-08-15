@@ -6,6 +6,7 @@ import { swaggerUI } from "@hono/swagger-ui";
 import { apiReference } from "@scalar/hono-api-reference";
 import authRoutes from "./routes/auth";
 import voiceRoutes from "./routes/voice";
+import { initTelemetry, shutdownTelemetry } from "./otel";
 
 // Load .env.local
 const envFile = Bun.file(".env.local");
@@ -21,6 +22,14 @@ if (await envFile.exists()) {
     if (!process.env[key]) process.env[key] = val;
   }
 }
+
+// Initialize OpenTelemetry
+initTelemetry();
+
+process.on("SIGTERM", async () => {
+  await shutdownTelemetry();
+  process.exit(0);
+});
 
 export const app = new OpenAPIHono();
 
