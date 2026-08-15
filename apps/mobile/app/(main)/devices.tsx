@@ -9,7 +9,13 @@ import {
   ScrollView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Audio } from "expo-audio";
+import {
+  useAudioRecorder,
+  useAudioRecorderState,
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  createAudioPlayer,
+} from "expo-audio";
 import Microphone from "iconsax-react-native/dist/cjs/Microphone";
 import MicrophoneSlash from "iconsax-react-native/dist/cjs/MicrophoneSlash";
 import { useLanguage } from "../../context/LanguageContext";
@@ -35,8 +41,10 @@ export default function NeuroScreen() {
   ]);
 
   const pulseAnim = useRef(new Animated.Value(1)).current;
-  const recordingRef = useRef<Audio.Recording | null>(null);
-  const playerRef = useRef<Audio.Player | null>(null);
+  const playerRef = useRef<any>(null);
+
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recorderState = useAudioRecorderState(recorder);
 
   const startPulse = () => {
     Animated.loop(
@@ -62,39 +70,26 @@ export default function NeuroScreen() {
 
   const startRecording = useCallback(async () => {
     try {
-      const permission = await Audio.requestPermissionsAsync();
-      if (!permission.granted) {
+      const { granted } = await requestRecordingPermissionsAsync();
+      if (!granted) {
         Alert.alert("Permission Required", "Please grant microphone access.");
         return;
       }
 
-      await Audio.setAudioModeAsync({
-        allowsRecording: true,
-      });
-
-      const recording = new Audio.Recording();
-      await recording.prepareToRecordAsync({
-        extension: ".m4a",
-        outputFormat: Audio.RecordingOutputFormat.MPEG_4,
-        sampleRate: 44100,
-        numberOfChannels: 1,
-        bitRate: 128000,
-      });
-      await recording.startAsync();
-
-      recordingRef.current = recording;
+      await recorder.prepareToRecordAsync();
+      recorder.record();
       setState("recording");
       startPulse();
     } catch (err) {
       console.log("Recording error:", err);
       Alert.alert("Error", "Failed to start recording.");
     }
-  }, []);
+  }, [recorder]);
 
   const stopRecording = useCallback(async () => {
     stopPulse();
 
-    if (!recordingRef.current) {
+    if (!recorderState.canRecord) {
       setState("idle");
       return;
     }
@@ -102,9 +97,8 @@ export default function NeuroScreen() {
     setState("processing");
 
     try {
-      await recordingRef.current.stopAsync();
-      const uri = recordingRef.current.getURI();
-      recordingRef.current = null;
+      await recorder.stopAsync();
+      const uri = recorder.uri;
 
       if (!uri) {
         setState("idle");
@@ -152,18 +146,24 @@ export default function NeuroScreen() {
       }
 
       if (ttsResult.audioUri) {
-        const player = new Audio.Player(ttsResult.audioUri);
+        const player = createAudioPlayer(ttsResult.audioUri);
         playerRef.current = player;
 
-        player.setOnPlaybackStatusUpdate((status) => {
-          if (status.isLoaded && status.didJustFinish) {
+        player.play();
+
+        // Poll for completion
+        const checkPlayback = setInterval(() => {
+          if (!playerRef.current) {
+            clearInterval(checkPlayback);
+            return;
+          }
+          const status = playerRef.current;
+          if (status && !status.playing) {
+            clearInterval(checkPlayback);
             setState("idle");
-            player.unloadAsync();
             playerRef.current = null;
           }
-        });
-
-        await player.playAsync();
+        }, 100);
       } else {
         setState("idle");
       }
@@ -172,14 +172,14 @@ export default function NeuroScreen() {
       Alert.alert("Error", "Something went wrong.");
       setState("idle");
     }
-  }, [language]);
+  }, [language, recorder, recorderState]);
 
   const handlePressIn = () => {
     if (state === "speaking") {
       // Stop speaking
       if (playerRef.current) {
-        playerRef.current.stopAsync();
-        playerRef.current.unloadAsync();
+        playerRef.current.stop();
+        playerRef.current.release();
         playerRef.current = null;
       }
     }
