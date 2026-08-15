@@ -1,5 +1,4 @@
-const SARVAM_API_KEY = "sk_kw0g0jql_fBvNc25NO1mdn03RTF9hrCvy";
-const SARVAM_BASE = "https://api.sarvam.ai";
+const API_BASE = "https://02e8-2409-40d1-b-ce02-26d8-bb6e-a098-9db6.ngrok-free.app";
 
 // ── Language Codes ───────────────────────────────────────
 
@@ -32,13 +31,12 @@ export async function speechToText(
       type: "audio/x-m4a",
       name: "recording.m4a",
     } as any);
-    formData.append("model", "saarika:v2.5");
     formData.append("language_code", languageCode);
 
-    const res = await fetch(`${SARVAM_BASE}/speech-to-text`, {
+    const res = await fetch(`${API_BASE}/voice/stt`, {
       method: "POST",
       headers: {
-        "Authorization": `Bearer ${SARVAM_API_KEY}`,
+        "ngrok-skip-browser-warning": "true",
       },
       body: formData,
     });
@@ -46,7 +44,7 @@ export async function speechToText(
     const data = await res.json();
 
     if (!res.ok) {
-      return { error: data.error?.message || "STT failed" };
+      return { error: data.error || "STT failed" };
     }
 
     return { text: data.transcript };
@@ -62,65 +60,57 @@ export async function textToSpeech(
   languageCode: string = "en-IN"
 ): Promise<{ audioUri?: string; error?: string }> {
   try {
-    const res = await fetch(`${SARVAM_BASE}/text-to-speech`, {
+    const res = await fetch(`${API_BASE}/voice/tts`, {
       method: "POST",
       headers: {
-        "Authorization": `Bearer ${SARVAM_API_KEY}`,
         "Content-Type": "application/json",
+        "ngrok-skip-browser-warning": "true",
       },
       body: JSON.stringify({
-        inputs: {
-          text,
-          target_language_code: languageCode.split("-")[0],
-        },
-        config: {
-          model: "bulbul",
-          audio_format: "wav",
-          encoding: "pcm_s16le",
-          sample_rate_hz: 8000,
-        },
+        text,
+        language_code: languageCode,
       }),
     });
 
+    const data = await res.json();
+
     if (!res.ok) {
-      const err = await res.json();
-      return { error: err.error?.message || "TTS failed" };
+      return { error: data.error || "TTS failed" };
     }
 
-    const data = await res.json();
-    return { audioUri: `data:audio/wav;base64,${data.audios[0]}` };
+    return { audioUri: `data:audio/wav;base64,${data.audio_base64}` };
   } catch (err: any) {
     return { error: err.message || "Network error" };
   }
 }
 
-// ── Simple AI Response (placeholder) ─────────────────────
+// ── AI Response ──────────────────────────────────────────
 
-export function generateResponse(transcript: string, language: string): string {
-  const lang = language.split("-")[0];
+export async function generateResponse(
+  message: string,
+  language: string
+): Promise<{ text?: string; error?: string }> {
+  try {
+    const res = await fetch(`${API_BASE}/voice/chat`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "ngrok-skip-browser-warning": "true",
+      },
+      body: JSON.stringify({
+        message,
+        language_code: language,
+      }),
+    });
 
-  const responses: Record<string, string[]> = {
-    en: [
-      "I understand. How can I help you further?",
-      "That's interesting. Tell me more about that.",
-      "I'm here to help. What would you like to know?",
-      "Got it. Is there anything specific you'd like assistance with?",
-    ],
-    hi: [
-      "मैं समझ गया। मैं आपकी और कैसे मदद कर सकता हूं?",
-      "यह दिलचस्प है। मुझे इसके बारे में और बताएं।",
-      "मैं यहां मदद के लिए हूं। आप क्या जानना चाहेंगे?",
-    ],
-    ta: [
-      "நான் புரிந்துகொண்டேன். நான் உங்களுக்கு எவ்வாறு உதவ முடியும்?",
-      "அது சுவாரஸ்யமானது. அதைப் பற்றி மேலும் கூறுங்கள்.",
-    ],
-    te: [
-      "నేను అర్థం చేసుకున్నాను. నేను మీకు మరింత ఎలా సహాయం చేయగలను?",
-      "అది ఆసక్తికరంగా ఉంది. దాని గురించి మరింత చెప్పండి.",
-    ],
-  };
+    const data = await res.json();
 
-  const langResponses = responses[lang] || responses.en;
-  return langResponses[Math.floor(Math.random() * langResponses.length)];
+    if (!res.ok) {
+      return { error: data.error || "Chat failed" };
+    }
+
+    return { text: data.response };
+  } catch (err: any) {
+    return { error: err.message || "Network error" };
+  }
 }

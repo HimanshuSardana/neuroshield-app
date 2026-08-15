@@ -125,7 +125,8 @@ export default function NeuroScreen() {
       setMessages((prev) => [...prev, userMessage]);
 
       // Generate response
-      const responseText = generateResponse(userText, language);
+      const responseResult = await generateResponse(userText, language);
+      const responseText = responseResult.text || "I'm not sure how to respond.";
 
       // Add agent message
       const agentMessage: Message = {
