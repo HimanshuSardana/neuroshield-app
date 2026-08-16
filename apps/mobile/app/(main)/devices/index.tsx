@@ -4,6 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { useTheme } from "../../../context/ThemeContext";
 
 export interface PairedDevice {
   id: string;
@@ -23,6 +24,7 @@ async function saveDevices(devices: PairedDevice[]) {
 }
 
 export default function DevicesScreen() {
+  const { colors } = useTheme();
   const [devices, setDevices] = useState<PairedDevice[]>([]);
 
   useEffect(() => {
@@ -37,16 +39,16 @@ export default function DevicesScreen() {
 
   const renderItem = ({ item }: { item: PairedDevice }) => (
     <Pressable
-      style={styles.card}
+      style={[styles.card, { backgroundColor: colors.surface }]}
       onPress={() => router.push(`/(main)/devices/${item.id}`)}
     >
-      <View style={styles.cardIcon}>
-        <MaterialCommunityIcons name="bluetooth" size={28} color="#0D9488" />
+      <View style={[styles.cardIcon, { backgroundColor: colors.primaryLight }]}>
+        <MaterialCommunityIcons name="bluetooth" size={28} color={colors.primary} />
       </View>
       <View style={styles.cardInfo}>
-        <Text style={styles.cardName}>{item.name}</Text>
-        <Text style={styles.cardId}>{item.id}</Text>
-        <Text style={styles.cardDate}>
+        <Text style={[styles.cardName, { color: colors.text }]}>{item.name}</Text>
+        <Text style={[styles.cardId, { color: colors.textTertiary }]}>{item.id}</Text>
+        <Text style={[styles.cardDate, { color: colors.textSecondary }]}>
           Paired {new Date(item.pairedAt).toLocaleDateString()}
         </Text>
       </View>
@@ -55,21 +57,21 @@ export default function DevicesScreen() {
         onPress={() => removeDevice(item.id)}
         hitSlop={12}
       >
-        <MaterialCommunityIcons name="trash-can-outline" size={20} color="#EF4444" />
+        <MaterialCommunityIcons name="trash-can-outline" size={20} color={colors.danger} />
       </Pressable>
     </Pressable>
   );
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Header */}
       <View style={styles.header}>
         <View>
-          <Text style={styles.title}>Devices</Text>
-          <Text style={styles.subtitle}>Your paired NeuroShield devices</Text>
+          <Text style={[styles.title, { color: colors.text }]}>Devices</Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Your paired NeuroShield devices</Text>
         </View>
         <Pressable
-          style={styles.addBtn}
+          style={[styles.addBtn, { backgroundColor: colors.primary }]}
           onPress={() => router.push("/(main)/devices/pair")}
         >
           <MaterialCommunityIcons name="plus" size={24} color="#FFFFFF" />
@@ -84,9 +86,9 @@ export default function DevicesScreen() {
         contentContainerStyle={styles.list}
         ListEmptyComponent={
           <View style={styles.emptyState}>
-            <MaterialCommunityIcons name="bluetooth-off" size={48} color="#D1D5DB" />
-            <Text style={styles.emptyTitle}>No devices paired</Text>
-            <Text style={styles.emptySubtitle}>
+            <MaterialCommunityIcons name="bluetooth-off" size={48} color={colors.textTertiary} />
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>No devices paired</Text>
+            <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
               Tap the + button to scan and pair a NeuroShield device
             </Text>
           </View>
@@ -97,7 +99,7 @@ export default function DevicesScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F8FAFB" },
+  container: { flex: 1 },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -106,13 +108,12 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     paddingBottom: 12,
   },
-  title: { fontSize: 22, fontWeight: "700", color: "#262626" },
-  subtitle: { fontSize: 14, color: "#737373", marginTop: 4 },
+  title: { fontSize: 22, fontWeight: "700" },
+  subtitle: { fontSize: 14, marginTop: 4 },
   addBtn: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: "#0D9488",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -120,31 +121,24 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
     borderRadius: 16,
     padding: 16,
     marginBottom: 12,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 1,
   },
   cardIcon: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: "#F0FDFA",
     alignItems: "center",
     justifyContent: "center",
     marginRight: 12,
   },
   cardInfo: { flex: 1 },
-  cardName: { fontSize: 16, fontWeight: "600", color: "#262626" },
-  cardId: { fontSize: 12, color: "#9CA3AF", marginTop: 2 },
-  cardDate: { fontSize: 12, color: "#737373", marginTop: 2 },
+  cardName: { fontSize: 16, fontWeight: "600" },
+  cardId: { fontSize: 12, marginTop: 2 },
+  cardDate: { fontSize: 12, marginTop: 2 },
   deleteBtn: { padding: 8 },
   emptyState: { alignItems: "center", paddingTop: 100 },
-  emptyTitle: { fontSize: 18, fontWeight: "600", color: "#262626", marginTop: 16 },
-  emptySubtitle: { fontSize: 14, color: "#737373", marginTop: 8, textAlign: "center", paddingHorizontal: 40 },
+  emptyTitle: { fontSize: 18, fontWeight: "600", marginTop: 16 },
+  emptySubtitle: { fontSize: 14, marginTop: 8, textAlign: "center", paddingHorizontal: 40 },
 });

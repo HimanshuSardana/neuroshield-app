@@ -2,11 +2,13 @@ import React from "react";
 import { View, Text, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../context/AuthContext";
+import { useTheme } from "../../context/ThemeContext";
 import { useNavigation } from "@react-navigation/native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 
 export default function MainIndex() {
   const { user } = useAuth();
+  const { colors } = useTheme();
   const navigation = useNavigation<any>();
 
   const greeting = (() => {
@@ -17,7 +19,7 @@ export default function MainIndex() {
   })();
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: "#F8FAFB" }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
       {/* Header */}
       <View
         style={{
@@ -26,12 +28,12 @@ export default function MainIndex() {
           paddingBottom: 24,
         }}
       >
-        <Text style={{ fontSize: 14, color: "#737373" }}>{greeting} 👋</Text>
+        <Text style={{ fontSize: 14, color: colors.textSecondary }}>{greeting} 👋</Text>
         <Text
           style={{
             fontSize: 28,
             fontWeight: "700",
-            color: "#262626",
+            color: colors.text,
             marginTop: 4,
           }}
         >
@@ -43,12 +45,12 @@ export default function MainIndex() {
       <View style={{ paddingHorizontal: 20, marginBottom: 32 }}>
         <View
           style={{
-            backgroundColor: "#0D9488",
+            backgroundColor: colors.primary,
             borderRadius: 20,
             padding: 24,
           }}
         >
-          <Text style={{ fontSize: 13, color: "#99F6E4", marginBottom: 8 }}>
+          <Text style={{ fontSize: 13, color: colors.primaryLight, marginBottom: 8 }}>
             Brain Health Score
           </Text>
           <Text
@@ -61,7 +63,7 @@ export default function MainIndex() {
           >
             85
           </Text>
-          <Text style={{ fontSize: 13, color: "#CCFBF1", marginTop: 8 }}>
+          <Text style={{ fontSize: 13, color: colors.primaryLight, marginTop: 8 }}>
             +5 from last week
           </Text>
         </View>
@@ -73,7 +75,7 @@ export default function MainIndex() {
           style={{
             fontSize: 13,
             fontWeight: "600",
-            color: "#737373",
+            color: colors.textSecondary,
             textTransform: "uppercase",
             letterSpacing: 1,
             marginBottom: 16,
@@ -88,7 +90,7 @@ export default function MainIndex() {
           style={{
             flexDirection: "row",
             alignItems: "center",
-            backgroundColor: "#FFFFFF",
+            backgroundColor: colors.surface,
             borderRadius: 16,
             padding: 16,
             marginBottom: 12,
@@ -99,23 +101,23 @@ export default function MainIndex() {
               width: 48,
               height: 48,
               borderRadius: 12,
-              backgroundColor: "#F0FDFA",
+              backgroundColor: colors.primaryLight,
               alignItems: "center",
               justifyContent: "center",
               marginRight: 14,
             }}
           >
-            <MaterialCommunityIcons name="bluetooth" size={24} color="#0D9488" />
+            <MaterialCommunityIcons name="bluetooth" size={24} color={colors.primary} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 16, fontWeight: "600", color: "#262626" }}>
+            <Text style={{ fontSize: 16, fontWeight: "600", color: colors.text }}>
               Connect Device
             </Text>
-            <Text style={{ fontSize: 13, color: "#737373", marginTop: 2 }}>
+            <Text style={{ fontSize: 13, color: colors.textSecondary, marginTop: 2 }}>
               Pair your NeuroShield headset
             </Text>
           </View>
-          <MaterialCommunityIcons name="chevron-right" size={20} color="#D1D5DB" />
+          <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textTertiary} />
         </Pressable>
 
         {/* Secondary Actions Row */}
@@ -123,7 +125,7 @@ export default function MainIndex() {
           <Pressable
             style={{
               flex: 1,
-              backgroundColor: "#FFFFFF",
+              backgroundColor: colors.surface,
               borderRadius: 16,
               padding: 16,
               alignItems: "center",
@@ -134,19 +136,19 @@ export default function MainIndex() {
                 width: 44,
                 height: 44,
                 borderRadius: 12,
-                backgroundColor: "#FEF3C7",
+                backgroundColor: colors.warningLight,
                 alignItems: "center",
                 justifyContent: "center",
                 marginBottom: 10,
               }}
             >
-              <MaterialCommunityIcons name="chart-line" size={20} color="#F59E0B" />
+              <MaterialCommunityIcons name="chart-line" size={20} color={colors.warning} />
             </View>
             <Text
               style={{
                 fontSize: 13,
                 fontWeight: "500",
-                color: "#404040",
+                color: colors.text,
                 textAlign: "center",
               }}
             >
@@ -157,7 +159,7 @@ export default function MainIndex() {
           <Pressable
             style={{
               flex: 1,
-              backgroundColor: "#FFFFFF",
+              backgroundColor: colors.surface,
               borderRadius: 16,
               padding: 16,
               alignItems: "center",
@@ -168,19 +170,19 @@ export default function MainIndex() {
                 width: 44,
                 height: 44,
                 borderRadius: 12,
-                backgroundColor: "#FEE2E2",
+                backgroundColor: colors.dangerLight,
                 alignItems: "center",
                 justifyContent: "center",
                 marginBottom: 10,
               }}
             >
-              <MaterialCommunityIcons name="heart-pulse" size={20} color="#EF4444" />
+              <MaterialCommunityIcons name="heart-pulse" size={20} color={colors.danger} />
             </View>
             <Text
               style={{
                 fontSize: 13,
                 fontWeight: "500",
-                color: "#404040",
+                color: colors.text,
                 textAlign: "center",
               }}
             >

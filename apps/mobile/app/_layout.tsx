@@ -3,14 +3,15 @@ import { View, ActivityIndicator } from "react-native";
 import { OnboardingProvider, useOnboarding } from "../context/OnboardingContext";
 import { AuthProvider, useAuth } from "../context/AuthContext";
 import { LanguageProvider } from "../context/LanguageContext";
+import { ThemeProvider, useTheme } from "../context/ThemeContext";
 
 function RootLayoutInner() {
   const { isLoading: onboardingLoading } = useOnboarding();
   const { isLoading: authLoading } = useAuth();
-
+  const { colors } = useTheme();
   if (onboardingLoading || authLoading) {
     return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "#FAFAFA" }}>
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: colors.background }}>
         <ActivityIndicator size="large" color="#0D9488" />
       </View>
     );
@@ -21,12 +22,13 @@ function RootLayoutInner() {
 
 export default function RootLayout() {
   return (
-    <AuthProvider>
-      <LanguageProvider>
-        <OnboardingProvider>
-          <RootLayoutInner />
-        </OnboardingProvider>
-      </LanguageProvider>
-    </AuthProvider>
-  );
+    <ThemeProvider>
+      <AuthProvider>
+        <LanguageProvider>
+          <OnboardingProvider>
+            <RootLayoutInner />
+          </OnboardingProvider>
+        </LanguageProvider>
+      </AuthProvider>
+    </ThemeProvider>
 }
