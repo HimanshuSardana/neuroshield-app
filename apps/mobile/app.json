@@ -51,8 +51,7 @@
         "isBackgroundEnabled": true,
         "modes": ["peripheral", "central"],
         "bluetoothAlwaysPermission": "Allow NeuroShield to connect to Bluetooth devices"
-      }],
-      "react-native-reanimated"
+      }]
     ],
     "experiments": {
       "typedRoutes": true,
