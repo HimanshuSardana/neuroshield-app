@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { View, Text, ScrollView, Pressable, Modal, FlatList } from "react-native";
+import React, { useState, useCallback, useMemo, useRef } from "react";
+import { View, Text, ScrollView, Pressable, FlatList } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useAuth } from "../../context/AuthContext";
@@ -7,13 +7,20 @@ import { useLanguage } from "../../context/LanguageContext";
 import { useTheme } from "../../context/ThemeContext";
 import { LANGUAGES } from "../../lib/sarvam";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import {
+  BottomSheetModal,
+  BottomSheetView,
+  BottomSheetBackdrop,
+  BottomSheetScrollView,
+} from "@gorhom/bottom-sheet";
 
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
   const { language, setLanguage } = useLanguage();
   const { isDark, colors, setTheme, theme } = useTheme();
-  const [showLanguagePicker, setShowLanguagePicker] = useState(false);
-  const [showThemePicker, setShowThemePicker] = useState(false);
+
+  const languageSheetRef = useRef<BottomSheetModal>(null);
+  const themeSheetRef = useRef<BottomSheetModal>(null);
 
   const currentLanguage = LANGUAGES.find((l) => l.code === language);
 
@@ -29,7 +36,7 @@ export default function ProfileScreen() {
       subtitle: currentLanguage?.name || "English",
       color: colors.infoLight,
       iconColor: colors.info,
-      onPress: () => setShowLanguagePicker(true),
+      onPress: () => languageSheetRef.current?.present(),
     },
     {
       icon: "theme-light-dark" as const,
@@ -37,7 +44,7 @@ export default function ProfileScreen() {
       subtitle: theme === "system" ? "Follow system" : theme === "dark" ? "Dark" : "Light",
       color: colors.warningLight,
       iconColor: colors.warning,
-      onPress: () => setShowThemePicker(true),
+      onPress: () => themeSheetRef.current?.present(),
     },
     {
       icon: "bell-outline" as const,
@@ -62,6 +69,13 @@ export default function ProfileScreen() {
     { value: "light" as const, label: "Light", icon: "weather-sunny" as const },
     { value: "dark" as const, label: "Dark", icon: "weather-night" as const },
   ];
+
+  const renderBackdrop = useCallback(
+    (props: any) => (
+      <BottomSheetBackdrop {...props} appearsOnIndex={1} disappearsOnIndex={0} />
+    ),
+    []
+  );
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
@@ -185,139 +199,106 @@ export default function ProfileScreen() {
         </View>
       </ScrollView>
 
-      {/* Theme Picker Modal */}
-      <Modal visible={showThemePicker} transparent animationType="slide">
-        <Pressable
-          style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)" }}
-          onPress={() => setShowThemePicker(false)}
-        >
-          <View
-            style={{
-              position: "absolute",
-              bottom: 0,
-              left: 0,
-              right: 0,
-              backgroundColor: colors.surface,
-              borderTopLeftRadius: 20,
-              borderTopRightRadius: 20,
-              paddingTop: 20,
-              paddingBottom: 40,
-            }}
-          >
-            <View style={{ alignItems: "center", paddingBottom: 16 }}>
-              <View style={{ width: 40, height: 5, borderRadius: 2.5, backgroundColor: colors.border }} />
-            </View>
-
-            <View style={{ paddingHorizontal: 20, marginBottom: 16 }}>
-              <Text style={{ fontSize: 18, fontWeight: "600", color: colors.text }}>Appearance</Text>
-              <Text style={{ fontSize: 14, color: colors.textSecondary, marginTop: 4 }}>
-                Choose your preferred theme
-              </Text>
-            </View>
-
-            {themeOptions.map((option) => (
-              <Pressable
-                key={option.value}
-                onPress={() => {
-                  setTheme(option.value);
-                  setShowThemePicker(false);
-                }}
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  paddingHorizontal: 20,
-                  paddingVertical: 14,
-                  borderBottomWidth: 1,
-                  borderBottomColor: colors.border,
-                  backgroundColor: theme === option.value ? colors.primaryLight : "transparent",
-                }}
-              >
-                <MaterialCommunityIcons
-                  name={option.icon}
-                  size={22}
-                  color={theme === option.value ? colors.primary : colors.text}
-                  style={{ marginRight: 14 }}
-                />
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 16, fontWeight: "500", color: colors.text }}>
-                    {option.label}
-                  </Text>
-                </View>
-                {theme === option.value && (
-                  <MaterialCommunityIcons name="check" size={18} color={colors.primary} />
-                )}
-              </Pressable>
-            ))}
+      {/* Theme Bottom Sheet */}
+      <BottomSheetModal
+        ref={themeSheetRef}
+        snapPoints={["30%"]}
+        backdropComponent={renderBackdrop}
+        backgroundStyle={{ backgroundColor: colors.surface }}
+        handleIndicatorStyle={{ backgroundColor: colors.border }}
+      >
+        <BottomSheetView style={{ flex: 1 }}>
+          <View style={{ paddingHorizontal: 20, paddingBottom: 16 }}>
+            <Text style={{ fontSize: 18, fontWeight: "600", color: colors.text }}>Appearance</Text>
+            <Text style={{ fontSize: 14, color: colors.textSecondary, marginTop: 4 }}>
+              Choose your preferred theme
+            </Text>
           </View>
-        </Pressable>
-      </Modal>
 
-      {/* Language Picker Modal */}
-      <Modal visible={showLanguagePicker} transparent animationType="slide">
-        <Pressable
-          style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)" }}
-          onPress={() => setShowLanguagePicker(false)}
-        >
-          <View
-            style={{
-              position: "absolute",
-              bottom: 0,
-              left: 0,
-              right: 0,
-              backgroundColor: colors.surface,
-              borderTopLeftRadius: 20,
-              borderTopRightRadius: 20,
-              maxHeight: "70%",
-              paddingTop: 20,
-            }}
-          >
-            <View style={{ alignItems: "center", paddingBottom: 16 }}>
-              <View style={{ width: 40, height: 5, borderRadius: 2.5, backgroundColor: colors.border }} />
-            </View>
-
-            <View style={{ paddingHorizontal: 20, marginBottom: 16 }}>
-              <Text style={{ fontSize: 18, fontWeight: "600", color: colors.text }}>Voice Language</Text>
-              <Text style={{ fontSize: 14, color: colors.textSecondary, marginTop: 4 }}>
-                Select language for voice interactions
-              </Text>
-            </View>
-
-            <FlatList
-              data={LANGUAGES}
-              keyExtractor={(item) => item.code}
-              renderItem={({ item }) => (
-                <Pressable
-                  onPress={() => {
-                    setLanguage(item.code);
-                    setShowLanguagePicker(false);
-                  }}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    paddingHorizontal: 20,
-                    paddingVertical: 14,
-                    borderBottomWidth: 1,
-                    borderBottomColor: colors.border,
-                    backgroundColor: language === item.code ? colors.primaryLight : "transparent",
-                  }}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 16, fontWeight: "500", color: colors.text }}>
-                      {item.name}
-                    </Text>
-                    <Text style={{ fontSize: 14, color: colors.textSecondary, marginTop: 2 }}>
-                      {item.nativeName}
-                    </Text>
-                  </View>
-                  {language === item.code && (
-                    <MaterialCommunityIcons name="check" size={18} color={colors.primary} />
-                  )}
-                </Pressable>
+          {themeOptions.map((option) => (
+            <Pressable
+              key={option.value}
+              onPress={() => {
+                setTheme(option.value);
+                themeSheetRef.current?.dismiss();
+              }}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                paddingHorizontal: 20,
+                paddingVertical: 14,
+                borderBottomWidth: 1,
+                borderBottomColor: colors.border,
+                backgroundColor: theme === option.value ? colors.primaryLight : "transparent",
+              }}
+            >
+              <MaterialCommunityIcons
+                name={option.icon}
+                size={22}
+                color={theme === option.value ? colors.primary : colors.text}
+                style={{ marginRight: 14 }}
+              />
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 16, fontWeight: "500", color: colors.text }}>
+                  {option.label}
+                </Text>
+              </View>
+              {theme === option.value && (
+                <MaterialCommunityIcons name="check" size={18} color={colors.primary} />
               )}
-            />
+            </Pressable>
+          ))}
+        </BottomSheetView>
+      </BottomSheetModal>
+
+      {/* Language Bottom Sheet */}
+      <BottomSheetModal
+        ref={languageSheetRef}
+        snapPoints={["50%"]}
+        backdropComponent={renderBackdrop}
+        backgroundStyle={{ backgroundColor: colors.surface }}
+        handleIndicatorStyle={{ backgroundColor: colors.border }}
+      >
+        <BottomSheetScrollView style={{ flex: 1 }}>
+          <View style={{ paddingHorizontal: 20, paddingBottom: 16 }}>
+            <Text style={{ fontSize: 18, fontWeight: "600", color: colors.text }}>Voice Language</Text>
+            <Text style={{ fontSize: 14, color: colors.textSecondary, marginTop: 4 }}>
+              Select language for voice interactions
+            </Text>
           </View>
-        </Pressable>
-      </Modal>
+
+          {LANGUAGES.map((item) => (
+            <Pressable
+              key={item.code}
+              onPress={() => {
+                setLanguage(item.code);
+                languageSheetRef.current?.dismiss();
+              }}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                paddingHorizontal: 20,
+                paddingVertical: 14,
+                borderBottomWidth: 1,
+                borderBottomColor: colors.border,
+                backgroundColor: language === item.code ? colors.primaryLight : "transparent",
+              }}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 16, fontWeight: "500", color: colors.text }}>
+                  {item.name}
+                </Text>
+                <Text style={{ fontSize: 14, color: colors.textSecondary, marginTop: 2 }}>
+                  {item.nativeName}
+                </Text>
+              </View>
+              {language === item.code && (
+                <MaterialCommunityIcons name="check" size={18} color={colors.primary} />
+              )}
+            </Pressable>
+          ))}
+        </BottomSheetScrollView>
+      </BottomSheetModal>
     </SafeAreaView>
   );
 }
