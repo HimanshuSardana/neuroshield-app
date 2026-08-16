@@ -1,204 +1,194 @@
 import React from "react";
-import { View, Text, Pressable, ScrollView } from "react-native";
+import { View, Text, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../context/AuthContext";
+import { useNavigation } from "@react-navigation/native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-
-
-
-
 
 export default function MainIndex() {
   const { user } = useAuth();
+  const navigation = useNavigation<any>();
+
+  const greeting = (() => {
+    const hour = new Date().getHours();
+    if (hour < 12) return "Good morning";
+    if (hour < 17) return "Good afternoon";
+    return "Good evening";
+  })();
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: "#F8FAFB" }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 20 }}>
-        {/* Header */}
-        <View
+      {/* Header */}
+      <View
+        style={{
+          paddingHorizontal: 20,
+          paddingTop: 16,
+          paddingBottom: 24,
+        }}
+      >
+        <Text style={{ fontSize: 14, color: "#737373" }}>{greeting} 👋</Text>
+        <Text
           style={{
-            flexDirection: "row",
-            justifyContent: "space-between",
-            alignItems: "center",
-            paddingHorizontal: 20,
-            paddingTop: 16,
-            paddingBottom: 20,
+            fontSize: 28,
+            fontWeight: "700",
+            color: "#262626",
+            marginTop: 4,
           }}
         >
-          <View>
-            <Text style={{ fontSize: 14, color: "#737373" }}>Good morning 👋</Text>
-            <Text style={{ fontSize: 22, fontWeight: "700", color: "#262626", marginTop: 4 }}>
-              {user?.name || "User"}
-            </Text>
-          </View>
-          <Pressable
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 22,
-              backgroundColor: "#FFFFFF",
-              alignItems: "center",
-              justifyContent: "center",
-              shadowColor: "#000",
-              shadowOffset: { width: 0, height: 2 },
-              shadowOpacity: 0.05,
-              shadowRadius: 8,
-              elevation: 2,
-            }}
-          >
-            <MaterialCommunityIcons name="bell" size={22} color="#404040" />
-          </Pressable>
-        </View>
+          {user?.name || "User"}
+        </Text>
+      </View>
 
-        {/* Role Badge */}
-        <View style={{ paddingHorizontal: 20, marginBottom: 20 }}>
-          <View
-            style={{
-              backgroundColor: user?.role === "caregiver" ? "#EFF6FF" : "#F0FDF4",
-              paddingHorizontal: 14,
-              paddingVertical: 8,
-              borderRadius: 20,
-              alignSelf: "flex-start",
-            }}
-          >
-            <Text
-              style={{
-                fontSize: 13,
-                fontWeight: "600",
-                color: user?.role === "caregiver" ? "#2563EB" : "#16A34A",
-              }}
-            >
-              {user?.role === "caregiver" ? "🏥 Caregiver" : "🩺 Patient"}
-            </Text>
-          </View>
-        </View>
-
-        {/* Status Card */}
+      {/* Status Card */}
+      <View style={{ paddingHorizontal: 20, marginBottom: 32 }}>
         <View
           style={{
-            marginHorizontal: 20,
             backgroundColor: "#0D9488",
             borderRadius: 20,
             padding: 24,
-            marginBottom: 24,
           }}
         >
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 14, color: "#99F6E4", marginBottom: 4 }}>Brain Health Score</Text>
-              <Text style={{ fontSize: 42, fontWeight: "700", color: "#FFFFFF" }}>85</Text>
-              <Text style={{ fontSize: 14, color: "#CCFBF1", marginTop: 4 }}>+5 from last week</Text>
-            </View>
+          <Text style={{ fontSize: 13, color: "#99F6E4", marginBottom: 8 }}>
+            Brain Health Score
+          </Text>
+          <Text
+            style={{
+              fontSize: 56,
+              fontWeight: "700",
+              color: "#FFFFFF",
+              lineHeight: 60,
+            }}
+          >
+            85
+          </Text>
+          <Text style={{ fontSize: 13, color: "#CCFBF1", marginTop: 8 }}>
+            +5 from last week
+          </Text>
+        </View>
+      </View>
+
+      {/* Quick Actions */}
+      <View style={{ paddingHorizontal: 20 }}>
+        <Text
+          style={{
+            fontSize: 13,
+            fontWeight: "600",
+            color: "#737373",
+            textTransform: "uppercase",
+            letterSpacing: 1,
+            marginBottom: 16,
+          }}
+        >
+          Quick Actions
+        </Text>
+
+        {/* Primary Action */}
+        <Pressable
+          onPress={() => navigation.navigate("(main)", { screen: "devices" })}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            backgroundColor: "#FFFFFF",
+            borderRadius: 16,
+            padding: 16,
+            marginBottom: 12,
+          }}
+        >
+          <View
+            style={{
+              width: 48,
+              height: 48,
+              borderRadius: 12,
+              backgroundColor: "#F0FDFA",
+              alignItems: "center",
+              justifyContent: "center",
+              marginRight: 14,
+            }}
+          >
+            <MaterialCommunityIcons name="bluetooth" size={24} color="#0D9488" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 16, fontWeight: "600", color: "#262626" }}>
+              Connect Device
+            </Text>
+            <Text style={{ fontSize: 13, color: "#737373", marginTop: 2 }}>
+              Pair your NeuroShield headset
+            </Text>
+          </View>
+          <MaterialCommunityIcons name="chevron-right" size={20} color="#D1D5DB" />
+        </Pressable>
+
+        {/* Secondary Actions Row */}
+        <View style={{ flexDirection: "row", gap: 12 }}>
+          <Pressable
+            style={{
+              flex: 1,
+              backgroundColor: "#FFFFFF",
+              borderRadius: 16,
+              padding: 16,
+              alignItems: "center",
+            }}
+          >
             <View
               style={{
-                width: 56,
-                height: 56,
-                borderRadius: 28,
-                backgroundColor: "rgba(255,255,255,0.2)",
+                width: 44,
+                height: 44,
+                borderRadius: 12,
+                backgroundColor: "#FEF3C7",
                 alignItems: "center",
                 justifyContent: "center",
+                marginBottom: 10,
               }}
             >
-              <MaterialCommunityIcons name="chart-line" size={28} color="#FFFFFF" />
+              <MaterialCommunityIcons name="chart-line" size={20} color="#F59E0B" />
             </View>
-          </View>
-        </View>
-
-        {/* Quick Actions */}
-        <View style={{ paddingHorizontal: 20, marginBottom: 24 }}>
-          <Text style={{ fontSize: 16, fontWeight: "600", color: "#262626", marginBottom: 16 }}>
-            Quick Actions
-          </Text>
-          <View style={{ flexDirection: "row", gap: 12 }}>
-            {[
-              { icon: "heart", label: "Health\nCheck", color: "#FEE2E2", iconColor: "#EF4444" },
-              { icon: "battery-charging", label: "Device\nStatus", color: "#FEF3C7", iconColor: "#F59E0B" },
-              { icon: "chart-line", label: "View\nReports", color: "#DBEAFE", iconColor: "#3B82F6" },
-            ].map((item, i) => (
-              <Pressable
-                key={i}
-                style={{
-                  flex: 1,
-                  backgroundColor: "#FFFFFF",
-                  borderRadius: 16,
-                  padding: 16,
-                  alignItems: "center",
-                  shadowColor: "#000",
-                  shadowOffset: { width: 0, height: 2 },
-                  shadowOpacity: 0.05,
-                  shadowRadius: 8,
-                  elevation: 2,
-                }}
-              >
-                <View
-                  style={{
-                    width: 48,
-                    height: 48,
-                    borderRadius: 12,
-                    backgroundColor: item.color,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    marginBottom: 12,
-                  }}
-                >
-                  <MaterialCommunityIcons name={item.icon} size={24} color={item.iconColor} />
-                </View>
-                <Text style={{ fontSize: 13, fontWeight: "500", color: "#404040", textAlign: "center" }}>
-                  {item.label}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-
-        {/* Recent Activity */}
-        <View style={{ paddingHorizontal: 20 }}>
-          <Text style={{ fontSize: 16, fontWeight: "600", color: "#262626", marginBottom: 16 }}>
-            Recent Activity
-          </Text>
-          {[
-            { title: "Daily Check-in", time: "Today, 9:00 AM", status: "Completed" },
-            { title: "Brain Wave Analysis", time: "Yesterday", status: "Completed" },
-            { title: "Device Sync", time: "2 days ago", status: "Completed" },
-          ].map((item, i) => (
-            <Pressable
-              key={i}
+            <Text
               style={{
-                flexDirection: "row",
-                alignItems: "center",
-                backgroundColor: "#FFFFFF",
-                borderRadius: 16,
-                padding: 16,
-                marginBottom: 12,
-                shadowColor: "#000",
-                shadowOffset: { width: 0, height: 1 },
-                shadowOpacity: 0.03,
-                shadowRadius: 4,
-                elevation: 1,
+                fontSize: 13,
+                fontWeight: "500",
+                color: "#404040",
+                textAlign: "center",
               }}
             >
-              <View
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 12,
-                  backgroundColor: "#F0FDF4",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  marginRight: 14,
-                }}
-              >
-                <MaterialCommunityIcons name="heart" size={20} color="#0D9488" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 15, fontWeight: "600", color: "#262626" }}>{item.title}</Text>
-                <Text style={{ fontSize: 13, color: "#737373", marginTop: 2 }}>{item.time}</Text>
-              </View>
-              <Text style={{ fontSize: 12, fontWeight: "500", color: "#0D9488" }}>{item.status}</Text>
-            </Pressable>
-          ))}
+              Reports
+            </Text>
+          </Pressable>
+
+          <Pressable
+            style={{
+              flex: 1,
+              backgroundColor: "#FFFFFF",
+              borderRadius: 16,
+              padding: 16,
+              alignItems: "center",
+            }}
+          >
+            <View
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 12,
+                backgroundColor: "#FEE2E2",
+                alignItems: "center",
+                justifyContent: "center",
+                marginBottom: 10,
+              }}
+            >
+              <MaterialCommunityIcons name="heart-pulse" size={20} color="#EF4444" />
+            </View>
+            <Text
+              style={{
+                fontSize: 13,
+                fontWeight: "500",
+                color: "#404040",
+                textAlign: "center",
+              }}
+            >
+              Health
+            </Text>
+          </Pressable>
         </View>
-      </ScrollView>
+      </View>
     </SafeAreaView>
   );
 }
