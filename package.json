@@ -5,6 +5,12 @@
     "apps/*",
     "packages/*"
   ],
+  "nohoist": [
+    "**/react-native-gesture-handler",
+    "**/react-native-reanimated",
+    "**/react-native-worklets",
+    "**/@gorhom/**"
+  ],
   "scripts": {
     "dev": "turbo dev",
     "build": "turbo build",

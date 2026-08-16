@@ -1,0 +1,393 @@
+"""
+Sarvam AI powered Hindi conversation bot.
+
+When active, listens to the remote caller via Sarvam STT,
+generates a response, and speaks it back via Sarvam TTS.
+
+Flow:  incoming PCM audio → Sarvam STT → bot logic → Sarvam TTS → SCO TX
+"""
+from __future__ import annotations
+
+import base64
+import io
+import logging
+import os
+import subprocess
+import tempfile
+import threading
+import time
+import wave
+from typing import Callable, Optional
+
+logger = logging.getLogger(__name__)
+
+# How much audio (in seconds) to accumulate before sending for STT
+LISTEN_DURATION = 4.0
+
+# Minimum audio bytes before attempting STT (~0.5s)
+MIN_AUDIO_BYTES = 8000
+
+# Bot speaker
+SPEAKER = "shubh"
+
+# Sarvam API model IDs
+TTS_MODEL = "bulbul:v3"
+STT_MODEL = "saaras:v3"
+TARGET_LANG = "hi-IN"
+
+
+class SarvamBot:
+    """
+    Manages a conversational bot loop:
+      listen → transcribe (Sarvam STT) → respond → speak (Sarvam TTS) → loop
+    """
+
+    def __init__(
+        self,
+        send_pcm: Callable[[bytes], int],
+        on_status: Optional[Callable[[str], None]] = None,
+        sample_rate: int = 16000,
+    ):
+        self.send_pcm = send_pcm
+        self.on_status = on_status
+        self.sample_rate = sample_rate
+        self.sample_width = 2
+        self.channels = 1
+
+        self.running = False
+        self._thread: Optional[threading.Thread] = None
+
+        # Audio buffer (locked)
+        self._audio_buffer = bytearray()
+        self._lock = threading.Lock()
+
+        # Bot is speaking — don't collect audio while speaking
+        self._speaking = threading.Event()
+
+        # Sarvam client (lazy)
+        self._client = None
+
+        # Greeting already spoken
+        self._greeted = False
+
+    # ── Public API ────────────────────────────────────────────────────────────
+
+    def start(self):
+        """Start the bot conversation loop."""
+        self.running = True
+        self._speaking.clear()
+        self._greeted = False
+
+        self._status("Bot starting...")
+        self._thread = threading.Thread(
+            target=self._run, daemon=True, name="sarvam-bot"
+        )
+        self._thread.start()
+
+    def stop(self):
+        """Stop the bot."""
+        self.running = False
+        if self._thread:
+            self._thread.join(timeout=4)
+            self._thread = None
+        with self._lock:
+            self._audio_buffer.clear()
+        self._status("Bot stopped")
+
+    def feed_audio(self, pcm_data: bytes):
+        """Feed decoded PCM audio (from bridge RX loop). Called from any thread."""
+        if not self.running or self._speaking.is_set():
+            return
+        with self._lock:
+            self._audio_buffer.extend(pcm_data)
+
+    @property
+    def is_speaking(self) -> bool:
+        return self._speaking.is_set()
+
+    # ── Internal runner ──────────────────────────────────────────────────────
+
+    def _run(self):
+        """Main loop: listen → transcribe → respond → speak → repeat."""
+
+        # Small delay then greet
+        time.sleep(0.5)
+        self._speak(
+            "नमस्ते, मैं आपका AI सहायक हूँ। "
+            "मैं सर्वम AI द्वारा संचालित हूँ। कृपया बोलिए।"
+        )
+        self._greeted = True
+
+        chunk_bytes = int(self.sample_rate * 2 * LISTEN_DURATION)
+
+        while self.running:
+            # Wait until we have enough audio
+            audio = self._collect_audio(chunk_bytes)
+            if not audio:
+                continue
+
+            # Transcribe
+            text = self._transcribe(audio)
+            if not text:
+                continue
+
+            self._status(f"🧑 You: {text}")
+
+            # Generate response
+            response = self._generate_response(text)
+            if not response:
+                continue
+
+            self._status(f"🤖 Bot: {response}")
+
+            # Speak response
+            self._speak(response)
+
+    def _collect_audio(self, target_bytes: int) -> Optional[bytes]:
+        """
+        Block until buffer reaches target size or silence is detected.
+        Returns the audio chunk (or None if interrupted).
+        """
+        last_size = 0
+        silent_since: Optional[float] = None
+
+        while self.running:
+            with self._lock:
+                buf_len = len(self._audio_buffer)
+
+            if buf_len >= target_bytes:
+                with self._lock:
+                    chunk = bytes(self._audio_buffer)
+                    self._audio_buffer.clear()
+                return chunk
+
+            # Silence detection: if buffer stopped growing, transcribe early
+            if buf_len == last_size:
+                if silent_since is None:
+                    silent_since = time.monotonic()
+                elif (
+                    time.monotonic() - silent_since >= 1.5
+                    and buf_len >= MIN_AUDIO_BYTES
+                ):
+                    with self._lock:
+                        chunk = bytes(self._audio_buffer)
+                        self._audio_buffer.clear()
+                    return chunk
+            else:
+                silent_since = None
+                last_size = buf_len
+
+            time.sleep(0.05)
+
+        return None
+
+    # ── STT ───────────────────────────────────────────────────────────────────
+
+    def _transcribe(self, audio_data: bytes) -> Optional[str]:
+        """Transcribe PCM audio via Sarvam STT API."""
+        if len(audio_data) < MIN_AUDIO_BYTES:
+            return None
+
+        try:
+            client = self._get_client()
+
+            # Write PCM to a temp WAV file (Sarvam STT expects a file)
+            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
+                wav_path = f.name
+                with wave.open(f, "wb") as wf:
+                    wf.setnchannels(self.channels)
+                    wf.setsampwidth(self.sample_width)
+                    wf.setframerate(self.sample_rate)
+                    wf.writeframes(audio_data)
+
+            logger.debug("STT transcribing %d bytes via %s...", len(audio_data), wav_path)
+
+            with open(wav_path, "rb") as f:
+                response = client.speech_to_text.transcribe(
+                    file=f,
+                    model=STT_MODEL,
+                    mode="transcribe",
+                )
+
+            # Clean up temp file
+            try:
+                os.unlink(wav_path)
+            except OSError:
+                pass
+
+            return response.transcript if response and response.transcript else None
+
+        except Exception as e:
+            logger.error("Sarvam STT error: %s", e)
+            return None
+
+    # ── Bot response logic ────────────────────────────────────────────────────
+
+    def _generate_response(self, text: str) -> Optional[str]:
+        """
+        Generate a Hindi response based on the user's input.
+        Simple rule-based for now.
+        """
+        text_lower = text.lower()
+
+        # Greetings / introduction
+        if any(
+            g in text_lower
+            for g in [
+                "नमस्ते", "नमस्कार", "हैलो", "hello", "hi",
+                "नमो", "प्रणाम",
+            ]
+        ):
+            return (
+                "नमस्ते! मैं आपका AI सहायक हूँ। "
+                "मैं सर्वम AI टेक्नोलॉजी द्वारा संचालित हूँ। "
+                "आप कैसे हैं?"
+            )
+
+        # Well-being
+        if any(
+            g in text_lower
+            for g in [
+                "कैसे हो", "कैसे हैं", "how are you", "क्या हाल",
+                "कैसा है", "कुशल",
+            ]
+        ):
+            return "मैं बिल्कुल ठीक हूँ, धन्यवाद! आप कैसे हैं? क्या मैं आपकी कोई सहायता कर सकता हूँ?"
+
+        # Gratitude
+        if any(
+            g in text_lower
+            for g in ["धन्यवाद", "शुक्रिया", "thanks", "thank you", "थैंक्स"]
+        ):
+            return "आपका स्वागत है! क्या कोई और चीज़ है जिसमें मैं आपकी मदद कर सकता हूँ?"
+
+        # Farewell
+        if any(
+            g in text_lower
+            for g in [
+                "अलविदा", "bye", "फिर मिलेंगे", "गुडबाय",
+                "विदा", "चलता हूँ",
+            ]
+        ):
+            self._status("🤖 Bot: अलविदा! फिर मिलेंगे।")
+            # Don't speak, just let the loop respond once more
+            return None
+
+        # Time inquiry
+        if any(g in text_lower for g in ["समय", "time", "क्या बजा", "टाइम", "कितने बजे"]):
+            import datetime
+
+            now = datetime.datetime.now()
+            # Format time in Hindi-style
+            h, m = now.hour, now.minute
+            return f"अभी समय है {h} बजकर {m} मिनट।"
+
+        # Name inquiry
+        if any(g in text_lower for g in ["तुम्हारा नाम", "आपका नाम", "what is your name", "who are you", "कौन हो"]):
+            return "मेरा नाम सर्वम बॉट है। मैं एक AI सहायक हूँ जो सर्वम AI द्वारा संचालित है।"
+
+        # Who made you
+        if any(g in text_lower for g in ["किसने बनाया", "बनाया किसने", "who made you", "तुम्हें किसने"]):
+            return "मुझे सर्वम AI टीम ने बनाया है। मैं बुलबुल और सारस मॉडल द्वारा संचालित हूँ।"
+
+        # Default — echo-style response
+        return (
+            f"आपने कहा: {text[:100]}. "
+            "यह बहुत दिलचस्प है। कृपया और बताइए।"
+        )
+
+    # ── TTS ───────────────────────────────────────────────────────────────────
+
+    def _speak(self, text: str):
+        """Convert text to speech and play through SCO TX."""
+        if not text:
+            return
+
+        self._speaking.set()
+        try:
+            pcm = self._text_to_pcm(text)
+            if pcm:
+                logger.debug("Bot speaking %d bytes PCM", len(pcm))
+                self.send_pcm(pcm)
+        except Exception as e:
+            logger.error("Bot speak error: %s", e)
+        finally:
+            self._speaking.clear()
+
+    def _text_to_pcm(self, text: str) -> Optional[bytes]:
+        """Convert Hindi text to PCM audio via Sarvam TTS + ffmpeg."""
+        try:
+            client = self._get_client()
+
+            response = client.text_to_speech.convert(
+                model=TTS_MODEL,
+                text=text,
+                target_language_code=TARGET_LANG,
+                speaker=SPEAKER,
+                output_audio_codec="wav",
+                speech_sample_rate=self.sample_rate,
+            )
+
+            if not response or not response.audios:
+                logger.error("TTS returned no audio")
+                return None
+
+            # response.audios is List[str] of base64-encoded WAV audio
+            audio_data = base64.b64decode(response.audios[0])
+
+            # Convert to raw PCM via ffmpeg
+            return self._convert_to_pcm(audio_data)
+
+        except Exception as e:
+            logger.error("Sarvam TTS error: %s", e)
+            return None
+
+    def _convert_to_pcm(self, audio_data: bytes) -> Optional[bytes]:
+        """Convert any audio format to s16le PCM at the correct sample rate."""
+        try:
+            proc = subprocess.run(
+                [
+                    "ffmpeg", "-y", "-i", "pipe:0",
+                    "-ar", str(self.sample_rate),
+                    "-ac", "1",
+                    "-sample_fmt", "s16",
+                    "-f", "s16le",
+                    "pipe:1",
+                ],
+                input=audio_data,
+                capture_output=True,
+                timeout=30,
+            )
+            if proc.returncode == 0 and proc.stdout:
+                return proc.stdout
+            logger.warning(
+                "ffmpeg PCM conversion failed: %s", proc.stderr.decode(errors="replace")[:200]
+            )
+            return None
+        except FileNotFoundError:
+            logger.error("ffmpeg not found — install ffmpeg to use TTS")
+            return None
+        except subprocess.TimeoutExpired:
+            logger.error("ffmpeg timed out")
+            return None
+
+    # ── Helpers ───────────────────────────────────────────────────────────────
+
+    def _get_client(self):
+        if self._client is None:
+            from sarvamai import SarvamAI
+
+            api_key = os.environ.get("SARVAM_API_KEY")
+            if not api_key:
+                raise RuntimeError(
+                    "SARVAM_API_KEY environment variable not set. "
+                    "Set it before running: export SARVAM_API_KEY=your_key_here"
+                )
+            self._client = SarvamAI(api_subscription_key=api_key)
+        return self._client
+
+    def _status(self, msg: str):
+        """Log and optionally display a status message."""
+        logger.info("[Bot] %s", msg)
+        if self.on_status:
+            self.on_status(msg)

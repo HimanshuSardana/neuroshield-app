@@ -29,6 +29,26 @@ export const otps = sqliteTable("otps", {
     .$defaultFn(() => new Date()),
 });
 
+export const reminderCalls = sqliteTable("reminder_calls", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => createId()),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id),
+  phone: text("phone").notNull(),
+  scheduledAt: integer("scheduled_at", { mode: "timestamp" }).notNull(),
+  message: text("message"),
+  status: text("status", { enum: ["pending", "completed", "failed", "cancelled"] })
+    .notNull()
+    .default("pending"),
+  createdAt: integer("created_at", { mode: "timestamp" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type Otp = typeof otps.$inferSelect;
+export type ReminderCall = typeof reminderCalls.$inferSelect;
+export type NewReminderCall = typeof reminderCalls.$inferInsert;

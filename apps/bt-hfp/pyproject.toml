@@ -1,0 +1,17 @@
+[project]
+name = "bt-hfp"
+version = "0.1.0"
+description = "Bluetooth HFP API — make calls via Bluetooth Hands-Free Profile"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.100.0",
+    "uvicorn[standard]>=0.23.0",
+    "pydantic>=2.0.0",
+    "gtts",
+    "SpeechRecognition",
+    "sarvamai",
+]
+
+[project.scripts]
+bt-hfp = "api:app"

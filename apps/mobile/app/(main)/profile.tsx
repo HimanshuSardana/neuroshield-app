@@ -1,5 +1,5 @@
-import React, { useState, useCallback, useMemo, useRef } from "react";
-import { View, Text, ScrollView, Pressable, FlatList } from "react-native";
+import React, { useState, useCallback, useRef, useEffect } from "react";
+import { View, Text, ScrollView, Pressable, FlatList, TextInput, Alert, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useAuth } from "../../context/AuthContext";
@@ -14,6 +14,7 @@ import {
   BottomSheetScrollView,
 } from "@gorhom/bottom-sheet";
 
+const API_BASE = "http://172.17.134.30:3001";
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
   const { language, setLanguage } = useLanguage();
@@ -21,7 +22,15 @@ export default function ProfileScreen() {
 
   const languageSheetRef = useRef<BottomSheetModal>(null);
   const themeSheetRef = useRef<BottomSheetModal>(null);
+  const reminderSheetRef = useRef<BottomSheetModal>(null);
 
+  const [reminderPhone, setReminderPhone] = useState("");
+  const [reminderTime, setReminderTime] = useState("");
+  const [reminderMessage, setReminderMessage] = useState("");
+  const [isCalling, setIsCalling] = useState(false);
+  const [isScheduling, setIsScheduling] = useState(false);
+
+  const currentLanguage = LANGUAGES.find((l) => l.code === language);
   const currentLanguage = LANGUAGES.find((l) => l.code === language);
 
   const handleLogout = async () => {
@@ -30,6 +39,22 @@ export default function ProfileScreen() {
   };
 
   const menuItems = [
+    {
+      icon: "phone" as const,
+      label: "Test Call",
+      subtitle: "Place a test call via Bluetooth",
+      color: colors.primaryLight,
+      iconColor: colors.primary,
+      onPress: () => handleTestCall(),
+    },
+    {
+      icon: "clock-outline" as const,
+      label: "Schedule Reminder",
+      subtitle: "Set up automated reminder calls",
+      color: colors.infoLight,
+      iconColor: colors.info,
+      onPress: () => reminderSheetRef.current?.present(),
+    },
     {
       icon: "translate" as const,
       label: "Voice Language",
@@ -63,6 +88,66 @@ export default function ProfileScreen() {
       onPress: () => {},
     },
   ];
+
+  const handleTestCall = async () => {
+    if (!user?.phone) {
+      Alert.alert("Error", "No phone number found for your account.");
+      return;
+    }
+
+    setIsCalling(true);
+    try {
+      const res = await fetch(`${API_BASE}/calls/test`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: user.phone }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        Alert.alert("Call Initiated", data.message);
+      } else {
+        Alert.alert("Error", data.error || "Failed to place call");
+      }
+    } catch (err) {
+      Alert.alert("Error", "Could not reach the call service.");
+    } finally {
+      setIsCalling(false);
+    }
+  };
+
+  const handleScheduleReminder = async () => {
+    if (!reminderPhone || !reminderTime) {
+      Alert.alert("Error", "Please enter phone number and time.");
+      return;
+    }
+
+    setIsScheduling(true);
+    try {
+      const res = await fetch(`${API_BASE}/calls/schedule`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          phone: reminderPhone,
+          scheduledAt: new Date(reminderTime).toISOString(),
+          message: reminderMessage || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        Alert.alert("Scheduled", "Reminder call has been scheduled.");
+        reminderSheetRef.current?.dismiss();
+        setReminderPhone("");
+        setReminderTime("");
+        setReminderMessage("");
+      } else {
+        Alert.alert("Error", data.error || "Failed to schedule");
+      }
+    } catch (err) {
+      Alert.alert("Error", "Could not reach the call service.");
+    } finally {
+      setIsScheduling(false);
+    }
+  };
 
   const themeOptions = [
     { value: "system" as const, label: "Follow System", icon: "cellphone" as const },
@@ -297,6 +382,107 @@ export default function ProfileScreen() {
               )}
             </Pressable>
           ))}
+        </BottomSheetScrollView>
+      </BottomSheetModal>
+
+      {/* Reminder Call Bottom Sheet */}
+      <BottomSheetModal
+        ref={reminderSheetRef}
+        snapPoints={["60%"]}
+        backdropComponent={renderBackdrop}
+        backgroundStyle={{ backgroundColor: colors.surface }}
+        handleIndicatorStyle={{ backgroundColor: colors.border }}
+      >
+        <BottomSheetScrollView style={{ flex: 1 }}>
+          <View style={{ paddingHorizontal: 20, paddingBottom: 16 }}>
+            <Text style={{ fontSize: 18, fontWeight: "600", color: colors.text }}>Schedule Reminder Call</Text>
+            <Text style={{ fontSize: 14, color: colors.textSecondary, marginTop: 4 }}>
+              Set up an automated reminder call
+            </Text>
+          </View>
+
+          <View style={{ paddingHorizontal: 20, gap: 16 }}>
+            <View>
+              <Text style={{ fontSize: 13, fontWeight: "500", color: colors.textSecondary, marginBottom: 6 }}>
+                Phone Number
+              </Text>
+              <TextInput
+                style={{
+                  backgroundColor: colors.surfaceSecondary,
+                  borderRadius: 12,
+                  padding: 14,
+                  fontSize: 16,
+                  color: colors.text,
+                }}
+                placeholder="+919876543210"
+                placeholderTextColor={colors.textTertiary}
+                value={reminderPhone}
+                onChangeText={setReminderPhone}
+                keyboardType="phone-pad"
+              />
+            </View>
+
+            <View>
+              <Text style={{ fontSize: 13, fontWeight: "500", color: colors.textSecondary, marginBottom: 6 }}>
+                Date & Time
+              </Text>
+              <TextInput
+                style={{
+                  backgroundColor: colors.surfaceSecondary,
+                  borderRadius: 12,
+                  padding: 14,
+                  fontSize: 16,
+                  color: colors.text,
+                }}
+                placeholder="2024-12-25T09:00:00"
+                placeholderTextColor={colors.textTertiary}
+                value={reminderTime}
+                onChangeText={setReminderTime}
+              />
+            </View>
+
+            <View>
+              <Text style={{ fontSize: 13, fontWeight: "500", color: colors.textSecondary, marginBottom: 6 }}>
+                Message (optional)
+              </Text>
+              <TextInput
+                style={{
+                  backgroundColor: colors.surfaceSecondary,
+                  borderRadius: 12,
+                  padding: 14,
+                  fontSize: 16,
+                  color: colors.text,
+                }}
+                placeholder="Time to take your medication"
+                placeholderTextColor={colors.textTertiary}
+                value={reminderMessage}
+                onChangeText={setReminderMessage}
+              />
+            </View>
+
+            <Pressable
+              onPress={handleScheduleReminder}
+              disabled={isScheduling}
+              style={{
+                backgroundColor: colors.primary,
+                borderRadius: 12,
+                padding: 16,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                opacity: isScheduling ? 0.7 : 1,
+              }}
+            >
+              {isScheduling ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <MaterialCommunityIcons name="clock-check" size={20} color="#FFFFFF" />
+              )}
+              <Text style={{ fontSize: 15, fontWeight: "600", color: "#FFFFFF", marginLeft: 8 }}>
+                {isScheduling ? "Scheduling..." : "Schedule Reminder"}
+              </Text>
+            </Pressable>
+          </View>
         </BottomSheetScrollView>
       </BottomSheetModal>
     </SafeAreaView>
