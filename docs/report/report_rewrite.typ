@@ -504,9 +504,133 @@ The NeuroShield system follows a layered architecture with primarily four tiers,
     caption: [Layered System Architecture],
   ) <fig:layered-architecture>
 ]
+#pagebreak()
 == Design Level Diagrams
 
-=== ML Model Architecture (CNN-LSTM)
+=== Model Architecture Overview
+
+All four model variants share a common CNN backbone that extracts temporal features from 19-channel EEG input, followed by architecture-specific heads for 3-class classification (Healthy, Schizophrenia, Alzheimer's).
+
+#scale(70%)[
+  #figure(
+    diagram(
+      spacing: (8mm, 10mm),
+      node-stroke: 0.8pt,
+      node-fill: white,
+      node-inset: 8pt,
+      node((0, 0), align(center)[*Input* \ 19 ch × 1250 samples], width: 52mm),
+      edge("d"),
+      node((0, 1), align(center)[*CNN Backbone (shared)* \ Conv1D × 4 blocks \ BN · ReLU · MaxPool], width: 68mm),
+      // ── 4 heads in a 2×2 grid ──
+      node((-1, 2), align(center)[*CNN Only* \ AvgPool + Linear], width: 44mm),
+      edge("d"),
+      node((1, 2), align(center)[*CNN + BiLSTM* \ 2 layers, hidden=128], width: 44mm),
+      edge("d"),
+      node((-1, 3), align(center)[*CNN + BiGRU* \ 2 layers, hidden=128], width: 44mm),
+      node((1, 3), align(center)[*Transformer* \ 8 heads, 3 layers], width: 44mm),
+      // ── Converge to output ──
+      node((0, 4), align(center)[*3-Class Output* \ Healthy · Schizo · Alzheimers], width: 68mm),
+    ),
+    caption: [Shared CNN backbone with four architecture-specific heads],
+  ) <fig:model-overview>
+]
+
+#pagebreak()
+=== CNN-LSTM Architecture
+
+The CNN-LSTM model applies a 2-layer bidirectional LSTM over CNN-extracted features, capturing long-range temporal dependencies in the EEG signal.
+
+#align(center)[
+  #scale(80%)[
+    #figure(
+      diagram(
+        spacing: (10mm, 12mm),
+        node-stroke: 0.8pt,
+        node-fill: white,
+        node-inset: 10pt,
+        node((0, 0), align(center)[*Input* \ (19, 1250)], width: 36mm),
+        edge("d", `-`),
+        node((0, 1), align(center)[*Conv1D Block ×4* \ 32→64→128→128 channels], width: 60mm),
+        edge("d", `-`),
+        node((0, 2), align(center)[*LayerNorm* \ (batch, 78, 128)], width: 48mm),
+        edge("d", `-`),
+        node((0, 3), align(center)[*Bidirectional LSTM* \ 2 layers, hidden=128 \ (batch, 78, 256)], width: 60mm),
+        edge("d", `-`),
+        node((0, 4), align(center)[*Last Hidden State* \ (batch, 256)], width: 44mm),
+        edge("d", `-`),
+        node((0, 5), align(center)[*Linear(256→64)* \ BN · ReLU · Dropout(0.4)], width: 56mm),
+        edge("d", `-`),
+        node((0, 6), align(center)[*Linear(64→3)* \ 3-class logits], width: 40mm),
+      ),
+      caption: [CNN-LSTM architecture],
+    ) <fig:cnn-lstm>
+  ]
+]
+
+#pagebreak()
+=== CNN-GRU Architecture
+
+The CNN-GRU model replaces LSTM with a 2-layer bidirectional GRU, offering similar temporal modelling with fewer parameters.
+
+#align(center)[
+  #scale(70%)[
+    #figure(
+      diagram(
+        spacing: (10mm, 12mm),
+        node-stroke: 0.8pt,
+        node-fill: white,
+        node-inset: 10pt,
+        node((0, 0), align(center)[*Input* \ (19, 1250)], width: 36mm),
+        edge("d", `-`),
+        node((0, 1), align(center)[*Conv1D Block ×4* \ 32→64→128→128 channels], width: 60mm),
+        edge("d", `-`),
+        node((0, 2), align(center)[*LayerNorm* \ (batch, 78, 128)], width: 48mm),
+        edge("d", `-`),
+        node((0, 3), align(center)[*Bidirectional GRU* \ 2 layers, hidden=128 \ (batch, 78, 256)], width: 60mm),
+        edge("d", `-`),
+        node((0, 4), align(center)[*Last Hidden State* \ (batch, 256)], width: 44mm),
+        edge("d", `-`),
+        node((0, 5), align(center)[*Linear(256→64)* \ BN · ReLU · Dropout(0.4)], width: 56mm),
+        edge("d", `-`),
+        node((0, 6), align(center)[*Linear(64→3)* \ 3-class logits], width: 40mm),
+      ),
+      caption: [CNN-GRU architecture],
+    ) <fig:cnn-gru>
+  ]
+]
+
+#pagebreak()
+=== EEG Transformer Architecture
+
+The Transformer variant applies multi-head self-attention over the CNN feature sequence, enabling the model to attend to any pair of time steps directly.
+
+#v(-5mm)
+#align(center)[
+  #scale(80%)[
+    #figure(
+      diagram(
+        spacing: (10mm, 12mm),
+        node-stroke: 0.8pt,
+        node-fill: white,
+        node-inset: 10pt,
+        node((0, 0), align(center)[*Input* \ (19, 1250)], width: 36mm),
+        edge("d", `-`),
+        node((0, 1), align(center)[*Conv1D Block ×4* \ 32→64→128→128 channels], width: 60mm),
+        edge("d", `-`),
+        node((0, 2), align(center)[*LayerNorm + PosEncoding* \ (batch, 78, 128)], width: 56mm),
+        edge("d", `-`),
+        node((0, 3), align(center)[*Transformer Encoder ×3* \ 8 heads, d=128, dff=256 \ GELU activation], width: 60mm),
+        edge("d", `-`),
+        node((0, 4), align(center)[*AdaptiveAvgPool1d(1)* \ (batch, 128)], width: 48mm),
+        edge("d", `-`),
+        node((0, 5), align(center)[*LayerNorm → Linear(128→64)* \ GELU · Dropout(0.3)], width: 56mm),
+        edge("d", `-`),
+        node((0, 6), align(center)[*Linear(64→3)* \ 3-class logits], width: 40mm),
+      ),
+      caption: [EEG Transformer architecture],
+    ) <fig:transformer>
+  ]
+]
 
 == User Interface Diagrams
 
@@ -564,6 +688,14 @@ The following objectives approved during the Proposal Evaluation have been accom
 - Screening done at home gives privacy and is easier, for the user.
 
 == Future Work Plan
+#table(
+  columns: (2fr, 1fr),
+  table.header([*Future Direction*], [*Timeline*]),
+  [Clinical validation on public EEG datasets (DEED, PhysioNet EEG Dementia, TUH Corpus)], [Ongoing],
+  [On-device quantized inference (TFLite / ONNX) for offline operation], [1-2 weeks],
+  [3D Printed case for hardware], [1 week],
+)
+
 
 #pagebreak()
 
