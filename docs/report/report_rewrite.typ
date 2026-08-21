@@ -458,8 +458,52 @@ The React Native + Expo mobile app makes use of BLE device discovery to find and
 = Design Specifications
 
 == System Architecture
-The NeuroShield system follows a layered architecture with primarily four tiers
+The NeuroShield system follows a layered architecture with primarily four tiers, as illustrated below.
 
+#import "@preview/fletcher:0.5.8" as fletcher: diagram, edge, node
+
+#v(-10mm)
+#scale(70%)[
+  #figure(
+    diagram(
+      spacing: (10mm, 14mm),
+      node-stroke: 0.8pt,
+      node-fill: white,
+      node-inset: 12pt,
+      // ── Tier 4: Backend / Cloud ──
+      node(
+        (0, 0),
+        align(center)[*Backend / Cloud Layer* \ Bun + Hono REST API \ OTP Auth · Drizzle ORM \ OpenTelemetry],
+        width: 140mm,
+      ),
+      edge("d", `-`),
+      // ── Tier 3: Mobile App ──
+      node(
+        (0, 1),
+        align(center)[*Mobile Application Layer* \ React Native / Expo \ BLE · Dashboard · Caregiver Views],
+        width: 140mm,
+      ),
+      edge("d", `-`),
+      // ── Tier 2: ML / Processing ──
+      node(
+        (0, 2),
+        align(center)[*ML / Processing Layer* \ Multi-Output Model \ Feature Extraction · Inference],
+        width: 140mm,
+      ),
+      edge("d", `-`),
+      // ── Tier 1: Hardware / Acquisition ──
+      node(
+        (0, 3),
+        align(center)[*Hardware / Acquisition Layer* \ ESP32 · BioAmp EXG Pill \ Dry Electrodes · Band-pass Filter],
+        width: 140mm,
+      ),
+      // ── Voice bridge (side) ──
+      node((2, 1), align(center)[*Voice Bridge* \ Bluetooth HFP \ Sarvam AI], width: 48mm),
+      edge("l", `-`, label-side: center),
+    ),
+    caption: [Layered System Architecture],
+  ) <fig:layered-architecture>
+]
 == Design Level Diagrams
 
 === ML Model Architecture (CNN-LSTM)
