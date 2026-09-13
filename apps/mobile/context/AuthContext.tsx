@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { User } from "../lib/api";
+import { User, setAuthToken } from "../lib/api";
 
 type AuthCtx = {
   isLoading: boolean;
@@ -39,6 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (savedToken[1] && savedUser[1]) {
           setToken(savedToken[1]);
           setUser(JSON.parse(savedUser[1]));
+          setAuthToken(savedToken[1]);
         }
       } catch {}
       setIsLoading(false);
@@ -52,12 +53,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ]);
     setUser(u);
     setToken(t);
+    setAuthToken(t);
   };
 
   const logout = async () => {
     await AsyncStorage.multiRemove([KEY_TOKEN, KEY_USER]);
     setUser(null);
     setToken(null);
+    setAuthToken(null);
   };
 
   return (

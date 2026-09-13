@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "typst": {
+      "source": "lucifer1004/claude-skill-typst",
+      "sourceType": "github",
+      "skillPath": "skills/typst/SKILL.md",
+      "computedHash": "63c60ba2bb230dd20cf8cdf1896eb789006ec6d0224571592322df15035ee5a3"
+    }
+  }
+}

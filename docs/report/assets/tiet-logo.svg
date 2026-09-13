@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" width="400" height="200">
+  <!-- TIET Logo Placeholder - Replace with actual logo -->
+  <rect width="400" height="200" fill="white"/>
+  
+  <!-- Stylized "ti" mark -->
+  <g transform="translate(160, 20)">
+    <!-- t -->
+    <rect x="0" y="0" width="8" height="50" fill="#c41230"/>
+    <rect x="-8" y="8" width="24" height="8" fill="#c41230"/>
+    <!-- i -->
+    <rect x="28" y="0" width="8" height="50" fill="#c41230"/>
+    <circle cx="32" cy="-8" r="5" fill="#c41230"/>
+  </g>
+  
+  <!-- Text -->
+  <text x="200" y="100" text-anchor="middle" font-family="serif" font-size="24" font-weight="bold" fill="#1a1a2e">THAPAR INSTITUTE</text>
+  <text x="200" y="125" text-anchor="middle" font-family="serif" font-size="12" fill="#555">OF ENGINEERING &amp; TECHNOLOGY</text>
+  <text x="200" y="145" text-anchor="middle" font-family="serif" font-size="11" font-style="italic" fill="#777">(Deemed to be University)</text>
+</svg>

@@ -7,13 +7,47 @@
  * Band-Pass Butterworth IIR digital filter
  * Sampling rate: 256 Hz, frequency: 0.5 - 29.5 Hz (EEG band)
  * Order 4, implemented as second-order sections (biquads)
+ *
+ * BLE: advertises as "NeuroShield Sense" and streams filtered EEG samples
+ * over a GATT NOTIFY characteristic. UUIDs match apps/mobile/lib/ble.ts.
  */
 
 #include <Arduino.h>
+#include <BLEDevice.h>
+#include <BLEUtils.h>
+#include <BLEServer.h>
+#include <BLEAdvertising.h>
 
 #define SAMPLE_RATE 256
 #define BAUD_RATE 115200
 #define INPUT_PIN 34  // D34 (ADC1_CH6)
+
+// ── BLE config (must match apps/mobile/lib/ble.ts) ──────────────────────────
+#define BLE_DEVICE_NAME "NeuroShield Sense"
+#define BLE_SERVICE_UUID "4fafc201-1fb5-459e-8fcc-c5c9c331914b"
+#define BLE_CHARACTERISTIC_UUID "beb5483e-36e1-4688-b7f5-ea07361b26a8"
+// Company ID 0x4e53 ("NS") advertised as manufacturer data, little-endian.
+#define BLE_MANUFACTURER_DATA "\x53\x4e"
+
+// EEG samples are packed as float32 and sent in batches of this size.
+// 64 samples @ 256 Hz ≈ 250 ms per notification.
+#define EEG_BATCH_SIZE 64
+
+BLECharacteristic *eegCharacteristic = nullptr;
+float eegBatch[EEG_BATCH_SIZE];
+size_t eegBatchCount = 0;
+
+// Restart advertising after a client disconnects (ESP32 stops advertising
+// automatically once a connection is established). The short delay lets the
+// GAP stack process the connection-close event; restarting immediately can
+// fail with ESP_ERR_INVALID_STATE and leave the device undiscoverable.
+class NeuroShieldServerCallbacks : public BLEServerCallbacks {
+    void onDisconnect(BLEServer *server) {
+        Serial.println("Client disconnected, restarting advertising");
+        delay(100);
+        server->getAdvertising()->start();
+    }
+};
 
 // Band-Pass Butterworth IIR digital filter, generated using filter_gen.py.
 // Sampling rate: 256.0 Hz, frequency: [0.5, 29.5] Hz.
@@ -55,6 +89,31 @@ void setup() {
     Serial.begin(BAUD_RATE);
     analogReadResolution(12);        // 0-4095
     analogSetAttenuation(ADC_11db);  // 0-3.3V range
+
+    // ── BLE setup ──────────────────────────────────────────────────────────
+    BLEDevice::init(BLE_DEVICE_NAME);
+    BLEServer *server = BLEDevice::createServer();
+    server->setCallbacks(new NeuroShieldServerCallbacks());
+
+    BLEService *service = server->createService(BLE_SERVICE_UUID);
+    eegCharacteristic = service->createCharacteristic(
+        BLE_CHARACTERISTIC_UUID,
+        BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY
+    );
+    eegCharacteristic->setValue((uint8_t *)eegBatch, 0);
+    service->start();
+
+    BLEAdvertising *advertising = server->getAdvertising();
+    BLEAdvertisementData advData;
+    // Keep the payload under the 31-byte advertisement limit:
+    // flags (3) + name (18) + manufacturer data (4) = 25 bytes.
+    // The service UUID is discovered via GATT after connecting, so it
+    // does not need to be in the advertisement.
+    advData.setName(BLE_DEVICE_NAME);
+    advData.setManufacturerData(std::string(BLE_MANUFACTURER_DATA, 2));
+    advertising->setAdvertisementData(advData);
+    advertising->start();
+    Serial.println("BLE advertising started");
 }
 
 void loop() {
@@ -74,5 +133,15 @@ void loop() {
         float sensor_value = analogRead(INPUT_PIN);
         float signal = EEGFilter(sensor_value);
         Serial.println(signal);
+
+        // Stream over BLE in batches
+        eegBatch[eegBatchCount++] = signal;
+        if (eegBatchCount >= EEG_BATCH_SIZE) {
+            if (eegCharacteristic != nullptr) {
+                eegCharacteristic->setValue((uint8_t *)eegBatch, eegBatchCount * sizeof(float));
+                eegCharacteristic->notify();
+            }
+            eegBatchCount = 0;
+        }
     }
 }

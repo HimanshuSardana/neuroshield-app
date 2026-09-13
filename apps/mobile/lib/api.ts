@@ -1,4 +1,10 @@
-const API_BASE = "http://172.17.134.30:3001";
+const API_BASE = "https://demo.himanshu.co";
+
+// Auth token is injected by AuthContext so every request is authorized.
+let AUTH_TOKEN: string | null = null;
+export function setAuthToken(token: string | null) {
+  AUTH_TOKEN = token;
+}
 
 interface ApiResponse<T> {
   data?: T;
@@ -17,6 +23,7 @@ async function request<T>(
       headers: {
         "Content-Type": "application/json",
         "ngrok-skip-browser-warning": "true",
+        ...(AUTH_TOKEN ? { Authorization: `Bearer ${AUTH_TOKEN}` } : {}),
         ...options.headers,
       },
     });
@@ -43,6 +50,8 @@ export interface User {
   name: string;
   phone: string;
   role: "caregiver" | "patient";
+  // Unique code patients share so a caregiver can link them.
+  pairingCode?: string | null;
 }
 
 export interface AuthResponse {
@@ -73,4 +82,83 @@ export async function verifyOtp(phone: string, code: string) {
     method: "POST",
     body: JSON.stringify({ phone, code }),
   });
+}
+
+// ── Account / Caregiver API ─────────────────────────────
+
+export interface PatientSummary {
+  id: string;
+  name: string;
+  phone: string;
+  // ISO timestamp of the patient's most recent test, or null if none.
+  lastTestAt: string | null;
+}
+
+export interface PatientTest {
+  id: string;
+  takenAt: string;
+}
+
+export interface PatientDetail {
+  id: string;
+  name: string;
+  phone: string;
+}
+
+// GET /me — current user (includes pairingCode for patients)
+export async function getMe() {
+  return request<{ user: User }>("/me");
+}
+
+// GET /patients — patients linked to the caregiver
+export async function getPatients() {
+  return request<{ patients: PatientSummary[] }>("/patients");
+}
+
+// POST /patients/link — link a patient via their pairing code
+export async function linkPatient(pairingCode: string) {
+  return request<{ patient: PatientDetail }>("/patients/link", {
+    method: "POST",
+    body: JSON.stringify({ pairingCode }),
+  });
+}
+
+// GET /patients/:id — patient detail + last test date + recent tests
+export async function getPatient(id: string) {
+  return request<{
+    patient: PatientDetail;
+    lastTestAt: string | null;
+    tests: PatientTest[];
+  }>(`/patients/${id}`);
+}
+
+// POST /tests — record that the patient took a test
+export async function recordTest() {
+  return request<{ id: string; takenAt: string }>("/tests", {
+    method: "POST",
+  });
+}
+
+// POST /inference — run EEG classification on raw samples
+export interface InferenceResult {
+  predictions: { healthy: number; schizophrenia: number; alzheimers: number };
+  top_class: string;
+  confidence: number;
+}
+
+export async function inferenceEEG(samples: number[]) {
+  return request<InferenceResult>("/inference", {
+    method: "POST",
+    body: JSON.stringify({ samples }),
+  });
+}
+
+// GET /tests — patient's test history
+export interface TestSession {
+  id: string;
+  takenAt: string;
+}
+
+export async function getTests() {
+  return request<{ tests: TestSession[] }>("/tests");
 }

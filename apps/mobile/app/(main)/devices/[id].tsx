@@ -19,19 +19,24 @@ import {
   CHARACTERISTIC_UUID,
 } from "../../../lib/ble";
 import { PairedDevice } from "./index";
+import { useAuth } from "../../../context/AuthContext";
+import { recordTest, inferenceEEG, InferenceResult } from "../../../lib/api";
 
 const SESSION_DURATION = 30; // seconds
-const MAX_POINTS = 750; // 250 Hz × 3 seconds visible
+const MAX_POINTS = 768; // 256 Hz × 3 seconds visible
 const SCREEN_WIDTH = Dimensions.get("window").width;
 
 type SessionState = "idle" | "connecting" | "ready" | "running" | "finished";
 
 export default function SessionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { user } = useAuth();
   const [deviceInfo, setDeviceInfo] = useState<PairedDevice | null>(null);
   const [sessionState, setSessionState] = useState<SessionState>("idle");
   const [timeLeft, setTimeLeft] = useState(SESSION_DURATION);
   const [dataPoints, setDataPoints] = useState<number[]>([]);
+  const [inferenceResult, setInferenceResult] = useState<InferenceResult | null>(null);
+  const [analyzing, setAnalyzing] = useState(false);
 
   const connectedDevice = useRef<Device | null>(null);
   const characteristicRef = useRef<Characteristic | null>(null);
@@ -59,9 +64,9 @@ export default function SessionScreen() {
   const cleanup = async () => {
     if (timerRef.current) clearInterval(timerRef.current);
     try {
-      if (characteristicRef.current) {
-        await characteristicRef.current.cancelConnection();
-      }
+      // cancelConnection exists only on Device, not Characteristic.
+      // Releasing the connection is what lets the ESP32 resume
+      // advertising so it can be discovered again.
       if (connectedDevice.current) {
         await connectedDevice.current.cancelConnection();
       }
@@ -121,15 +126,14 @@ export default function SessionScreen() {
       characteristicRef.current.monitor((error, char) => {
         if (error || !char?.value) return;
 
-        // Decode 2-byte big-endian ADC value
-        const raw = char.value;
-        const value = (raw.charCodeAt(0) << 8) | raw.charCodeAt(1);
+        const samples = decodeSamples(char.value);
+        if (samples.length === 0) return;
 
-        dataRef.current.push(value);
-        if (dataRef.current.length > MAX_POINTS) {
-          dataRef.current = dataRef.current.slice(-MAX_POINTS);
-        }
-        setDataPoints([...dataRef.current]);
+        dataRef.current.push(...samples);
+        // Keep ALL samples for inference; only show the latest window for display.
+        setDataPoints(dataRef.current.length > MAX_POINTS
+          ? dataRef.current.slice(-MAX_POINTS)
+          : [...dataRef.current]);
       });
 
       setSessionState("ready");
@@ -146,6 +150,10 @@ export default function SessionScreen() {
     dataRef.current = [];
     setDataPoints([]);
 
+    // Record this test so the linked caregiver can see the last test date.
+    if (user?.role === "patient") {
+      recordTest().catch((e) => console.error("Failed to record test", e));
+    }
     timerRef.current = setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
@@ -164,6 +172,15 @@ export default function SessionScreen() {
     } else {
       startSession();
     }
+  };
+
+  // Decode a base64 notification payload into little-endian float32 EEG
+  // samples. The firmware batches 64 samples per notification.
+  const decodeSamples = (base64: string): number[] => {
+    const bin = atob(base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return Array.from(new Float32Array(bytes.buffer));
   };
 
   const formatTime = (seconds: number) => {
@@ -185,11 +202,19 @@ export default function SessionScreen() {
     const step = Math.max(1, Math.floor(dataPoints.length / maxVisible));
     const sampled = dataPoints.filter((_, i) => i % step === 0).slice(-maxVisible);
 
+    // Scale to the actual signal range (filtered EEG can be negative and
+    // exceed the 0-4095 ADC range), with vertical padding
+    const min = Math.min(...sampled);
+    const max = Math.max(...sampled);
+    const range = max - min || 1;
+    const pad = PLOT_HEIGHT * 0.12;
+    const denominator = sampled.length > 1 ? sampled.length - 1 : 1;
+
     // Build SVG points string
     const points = sampled
       .map((val, i) => {
-        const x = PLOT_PADDING + (i / (maxVisible - 1)) * (PLOT_WIDTH - PLOT_PADDING * 2);
-        const y = PLOT_HEIGHT - (val / 4095) * PLOT_HEIGHT;
+        const x = PLOT_PADDING + (i / denominator) * (PLOT_WIDTH - PLOT_PADDING * 2);
+        const y = pad + (1 - (val - min) / range) * (PLOT_HEIGHT - pad * 2);
         return `${x},${y}`;
       })
       .join(" ");
@@ -221,9 +246,9 @@ export default function SessionScreen() {
           />
         </Svg>
         <View style={styles.plotLabels}>
-          <Text style={styles.plotLabel}>0</Text>
-          <Text style={styles.plotLabel}>2048</Text>
-          <Text style={styles.plotLabel}>4095</Text>
+          <Text style={styles.plotLabel}>{min.toFixed(0)}</Text>
+          <Text style={styles.plotLabel}>{((min + max) / 2).toFixed(0)}</Text>
+          <Text style={styles.plotLabel}>{max.toFixed(0)}</Text>
         </View>
       </View>
     );
@@ -270,7 +295,7 @@ export default function SessionScreen() {
           <View style={styles.sessionView}>
             <Text style={styles.timer}>{formatTime(timeLeft)}</Text>
             <Text style={styles.sampleCount}>
-              {dataPoints.length} samples • 250 Hz
+              {dataPoints.length} samples • 256 Hz
             </Text>
           </View>
         )}
@@ -282,19 +307,67 @@ export default function SessionScreen() {
         <View style={styles.bottomArea}>
           {sessionState === "finished" ? (
             <View style={styles.finishedBox}>
-              <Text style={styles.finishedTitle}>Session Complete</Text>
-              <Text style={styles.finishedSubtitle}>
-                {dataPoints.length} samples collected
-              </Text>
-              <Pressable
-                style={styles.button}
-                onPress={() => {
-                  cleanup();
-                  router.back();
-                }}
-              >
-                <Text style={styles.buttonText}>Done</Text>
-              </Pressable>
+              {inferenceResult ? (
+                <>
+                  <Text style={styles.finishedTitle}>Analysis Result</Text>
+                  <Text style={{ fontSize: 16, fontWeight: "700", color: "#0D9488", marginTop: 8 }}>
+                    {inferenceResult.top_class}
+                  </Text>
+                  <Text style={{ fontSize: 13, color: "#737373", marginBottom: 12 }}>
+                    {Math.round(inferenceResult.confidence * 100)}% confidence
+                  </Text>
+                  {Object.entries(inferenceResult.predictions).map(([key, val]) => (
+                    <View key={key} style={{ flexDirection: "row", justifyContent: "space-between", width: "100%", paddingHorizontal: 10, marginBottom: 4 }}>
+                      <Text style={{ fontSize: 13, color: "#525252", textTransform: "capitalize" }}>
+                        {key.replace("alzheimers", "Alzheimer's")}
+                      </Text>
+                      <Text style={{ fontSize: 13, fontWeight: "600", color: "#262626" }}>
+                        {Math.round(val * 100)}%
+                      </Text>
+                    </View>
+                  ))}
+                  <Pressable
+                    style={[styles.button, { marginTop: 16, backgroundColor: "#94A3B8" }]}
+                    onPress={() => { cleanup(); router.back(); }}
+                  >
+                    <Text style={styles.buttonText}>Done</Text>
+                  </Pressable>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.finishedTitle}>Session Complete</Text>
+                  <Text style={styles.finishedSubtitle}>
+                    {dataRef.current.length} samples collected
+                  </Text>
+                  <View style={{ flexDirection: "row", gap: 12 }}>
+                    <Pressable
+                      style={[styles.button, { backgroundColor: "#0D9488", flexDirection: "row", alignItems: "center" }]}
+                      disabled={analyzing}
+                      onPress={async () => {
+                        setAnalyzing(true);
+                        const result = await inferenceEEG(dataRef.current);
+                        setAnalyzing(false);
+                        if (result.data) setInferenceResult(result.data);
+                      }}
+                    >
+                      {analyzing ? (
+                        <Text style={styles.buttonText}>Analyzing...</Text>
+                      ) : (
+                        <>
+                          <MaterialCommunityIcons name="brain" size={20} color="#FFFFFF" />
+                          <Text style={[styles.buttonText, { marginLeft: 6 }]}>Analyze</Text>
+                        </>
+                      )}
+                    </Pressable>
+                    <Pressable
+                      style={[styles.button, { backgroundColor: "#94A3B8" }]}
+                      onPress={() => { cleanup(); router.back(); }}
+                    >
+                      <Text style={styles.buttonText}>Done</Text>
+                    </Pressable>
+                  </View>
+                </>
+              )}
             </View>
           ) : (
             <Pressable
@@ -353,6 +426,7 @@ const styles = StyleSheet.create({
   timer: { fontSize: 48, fontWeight: "700", color: "#0D9488", fontVariant: ["tabular-nums"] },
   sampleCount: { fontSize: 14, color: "#737373", marginTop: 8 },
   plotContainer: { flex: 1, justifyContent: "center" },
+  plotSvg: { alignSelf: "center" },
   plot: {
     height: 200,
     flexDirection: "row",

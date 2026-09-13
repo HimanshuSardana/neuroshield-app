@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { View, Text, ScrollView, Pressable, FlatList, TextInput, Alert, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
@@ -7,22 +7,19 @@ import { useLanguage } from "../../context/LanguageContext";
 import { useTheme } from "../../context/ThemeContext";
 import { LANGUAGES } from "../../lib/sarvam";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import {
-  BottomSheetModal,
-  BottomSheetView,
-  BottomSheetBackdrop,
-  BottomSheetScrollView,
-} from "@gorhom/bottom-sheet";
+import { CustomBottomSheet } from "../../components/CustomBottomSheet";
+import QRCode from "react-native-qrcode-svg";
+import { getMe } from "../../lib/api";
 
-const API_BASE = "http://172.17.134.30:3001";
+const API_BASE = "https://demo.himanshu.co";
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
   const { language, setLanguage } = useLanguage();
   const { isDark, colors, setTheme, theme } = useTheme();
 
-  const languageSheetRef = useRef<BottomSheetModal>(null);
-  const themeSheetRef = useRef<BottomSheetModal>(null);
-  const reminderSheetRef = useRef<BottomSheetModal>(null);
+  const [languageSheetVisible, setLanguageSheetVisible] = useState(false);
+  const [themeSheetVisible, setThemeSheetVisible] = useState(false);
+  const [reminderSheetVisible, setReminderSheetVisible] = useState(false);
 
   const [reminderPhone, setReminderPhone] = useState("");
   const [reminderTime, setReminderTime] = useState("");
@@ -30,7 +27,21 @@ export default function ProfileScreen() {
   const [isCalling, setIsCalling] = useState(false);
   const [isScheduling, setIsScheduling] = useState(false);
 
-  const currentLanguage = LANGUAGES.find((l) => l.code === language);
+  // Pairing code (patients only) — used by caregivers to link this account.
+  const [pairingCode, setPairingCode] = useState<string | null>(user?.pairingCode ?? null);
+  const [qrSheetVisible, setQrSheetVisible] = useState(false);
+
+  // Ensure we have a fresh pairing code (legacy accounts may not have one).
+  useEffect(() => {
+    if (user?.role === "patient") {
+      getMe()
+        .then((res) => {
+          if (res.data?.user?.pairingCode) setPairingCode(res.data.user.pairingCode);
+        })
+        .catch(() => {});
+    }
+  }, [user?.role]);
+
   const currentLanguage = LANGUAGES.find((l) => l.code === language);
 
   const handleLogout = async () => {
@@ -38,7 +49,21 @@ export default function ProfileScreen() {
     router.replace("/(auth)/login");
   };
 
-  const menuItems = [
+  const patientItems =
+    user?.role === "patient"
+      ? [
+          {
+            icon: "qrcode" as const,
+            label: "Pairing Code",
+            subtitle: pairingCode ? "Code: " + pairingCode : "Loading...",
+            color: colors.primaryLight,
+            iconColor: colors.primary,
+            onPress: () => setQrSheetVisible(true),
+          },
+        ]
+      : [];
+
+  const menuItems = [...patientItems,
     {
       icon: "phone" as const,
       label: "Test Call",
@@ -53,7 +78,7 @@ export default function ProfileScreen() {
       subtitle: "Set up automated reminder calls",
       color: colors.infoLight,
       iconColor: colors.info,
-      onPress: () => reminderSheetRef.current?.present(),
+      onPress: () => setReminderSheetVisible(true),
     },
     {
       icon: "translate" as const,
@@ -61,7 +86,7 @@ export default function ProfileScreen() {
       subtitle: currentLanguage?.name || "English",
       color: colors.infoLight,
       iconColor: colors.info,
-      onPress: () => languageSheetRef.current?.present(),
+      onPress: () => setLanguageSheetVisible(true),
     },
     {
       icon: "theme-light-dark" as const,
@@ -69,7 +94,7 @@ export default function ProfileScreen() {
       subtitle: theme === "system" ? "Follow system" : theme === "dark" ? "Dark" : "Light",
       color: colors.warningLight,
       iconColor: colors.warning,
-      onPress: () => themeSheetRef.current?.present(),
+      onPress: () => setThemeSheetVisible(true),
     },
     {
       icon: "bell-outline" as const,
@@ -135,7 +160,7 @@ export default function ProfileScreen() {
       const data = await res.json();
       if (res.ok) {
         Alert.alert("Scheduled", "Reminder call has been scheduled.");
-        reminderSheetRef.current?.dismiss();
+        setReminderSheetVisible(false);
         setReminderPhone("");
         setReminderTime("");
         setReminderMessage("");
@@ -154,13 +179,6 @@ export default function ProfileScreen() {
     { value: "light" as const, label: "Light", icon: "weather-sunny" as const },
     { value: "dark" as const, label: "Dark", icon: "weather-night" as const },
   ];
-
-  const renderBackdrop = useCallback(
-    (props: any) => (
-      <BottomSheetBackdrop {...props} appearsOnIndex={1} disappearsOnIndex={0} />
-    ),
-    []
-  );
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
@@ -285,206 +303,245 @@ export default function ProfileScreen() {
       </ScrollView>
 
       {/* Theme Bottom Sheet */}
-      <BottomSheetModal
-        ref={themeSheetRef}
-        snapPoints={["30%"]}
-        backdropComponent={renderBackdrop}
-        backgroundStyle={{ backgroundColor: colors.surface }}
-        handleIndicatorStyle={{ backgroundColor: colors.border }}
+      <CustomBottomSheet
+        visible={themeSheetVisible}
+        onClose={() => setThemeSheetVisible(false)}
+        snapPoint="30%"
+        backgroundColor={colors.surface}
+        handleColor={colors.border}
       >
-        <BottomSheetView style={{ flex: 1 }}>
-          <View style={{ paddingHorizontal: 20, paddingBottom: 16 }}>
-            <Text style={{ fontSize: 18, fontWeight: "600", color: colors.text }}>Appearance</Text>
-            <Text style={{ fontSize: 14, color: colors.textSecondary, marginTop: 4 }}>
-              Choose your preferred theme
-            </Text>
-          </View>
+        <View style={{ paddingHorizontal: 20, paddingBottom: 16 }}>
+          <Text style={{ fontSize: 18, fontWeight: "600", color: colors.text }}>Appearance</Text>
+          <Text style={{ fontSize: 14, color: colors.textSecondary, marginTop: 4 }}>
+            Choose your preferred theme
+          </Text>
+        </View>
 
-          {themeOptions.map((option) => (
-            <Pressable
-              key={option.value}
-              onPress={() => {
-                setTheme(option.value);
-                themeSheetRef.current?.dismiss();
-              }}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                paddingHorizontal: 20,
-                paddingVertical: 14,
-                borderBottomWidth: 1,
-                borderBottomColor: colors.border,
-                backgroundColor: theme === option.value ? colors.primaryLight : "transparent",
-              }}
-            >
-              <MaterialCommunityIcons
-                name={option.icon}
-                size={22}
-                color={theme === option.value ? colors.primary : colors.text}
-                style={{ marginRight: 14 }}
-              />
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 16, fontWeight: "500", color: colors.text }}>
-                  {option.label}
-                </Text>
-              </View>
-              {theme === option.value && (
-                <MaterialCommunityIcons name="check" size={18} color={colors.primary} />
-              )}
-            </Pressable>
-          ))}
-        </BottomSheetView>
-      </BottomSheetModal>
+        {themeOptions.map((option) => (
+          <Pressable
+            key={option.value}
+            onPress={() => {
+              setTheme(option.value);
+              setThemeSheetVisible(false);
+            }}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              paddingHorizontal: 20,
+              paddingVertical: 14,
+              borderBottomWidth: 1,
+              borderBottomColor: colors.border,
+              backgroundColor: theme === option.value ? colors.primaryLight : "transparent",
+            }}
+          >
+            <MaterialCommunityIcons
+              name={option.icon}
+              size={22}
+              color={theme === option.value ? colors.primary : colors.text}
+              style={{ marginRight: 14 }}
+            />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 16, fontWeight: "500", color: colors.text }}>
+                {option.label}
+              </Text>
+            </View>
+            {theme === option.value && (
+              <MaterialCommunityIcons name="check" size={18} color={colors.primary} />
+            )}
+          </Pressable>
+        ))}
+      </CustomBottomSheet>
 
       {/* Language Bottom Sheet */}
-      <BottomSheetModal
-        ref={languageSheetRef}
-        snapPoints={["50%"]}
-        backdropComponent={renderBackdrop}
-        backgroundStyle={{ backgroundColor: colors.surface }}
-        handleIndicatorStyle={{ backgroundColor: colors.border }}
+      <CustomBottomSheet
+        visible={languageSheetVisible}
+        onClose={() => setLanguageSheetVisible(false)}
+        snapPoint="50%"
+        backgroundColor={colors.surface}
+        handleColor={colors.border}
       >
-        <BottomSheetScrollView style={{ flex: 1 }}>
-          <View style={{ paddingHorizontal: 20, paddingBottom: 16 }}>
-            <Text style={{ fontSize: 18, fontWeight: "600", color: colors.text }}>Voice Language</Text>
-            <Text style={{ fontSize: 14, color: colors.textSecondary, marginTop: 4 }}>
-              Select language for voice interactions
-            </Text>
-          </View>
+        <View style={{ paddingHorizontal: 20, paddingBottom: 16 }}>
+          <Text style={{ fontSize: 18, fontWeight: "600", color: colors.text }}>Voice Language</Text>
+          <Text style={{ fontSize: 14, color: colors.textSecondary, marginTop: 4 }}>
+            Select language for voice interactions
+          </Text>
+        </View>
 
-          {LANGUAGES.map((item) => (
-            <Pressable
-              key={item.code}
-              onPress={() => {
-                setLanguage(item.code);
-                languageSheetRef.current?.dismiss();
-              }}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                paddingHorizontal: 20,
-                paddingVertical: 14,
-                borderBottomWidth: 1,
-                borderBottomColor: colors.border,
-                backgroundColor: language === item.code ? colors.primaryLight : "transparent",
-              }}
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 16, fontWeight: "500", color: colors.text }}>
-                  {item.name}
-                </Text>
-                <Text style={{ fontSize: 14, color: colors.textSecondary, marginTop: 2 }}>
-                  {item.nativeName}
-                </Text>
-              </View>
-              {language === item.code && (
-                <MaterialCommunityIcons name="check" size={18} color={colors.primary} />
-              )}
-            </Pressable>
-          ))}
-        </BottomSheetScrollView>
-      </BottomSheetModal>
+        {LANGUAGES.map((item) => (
+          <Pressable
+            key={item.code}
+            onPress={() => {
+              setLanguage(item.code);
+              setLanguageSheetVisible(false);
+            }}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              paddingHorizontal: 20,
+              paddingVertical: 14,
+              borderBottomWidth: 1,
+              borderBottomColor: colors.border,
+              backgroundColor: language === item.code ? colors.primaryLight : "transparent",
+            }}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 16, fontWeight: "500", color: colors.text }}>
+                {item.name}
+              </Text>
+              <Text style={{ fontSize: 14, color: colors.textSecondary, marginTop: 2 }}>
+                {item.nativeName}
+              </Text>
+            </View>
+            {language === item.code && (
+              <MaterialCommunityIcons name="check" size={18} color={colors.primary} />
+            )}
+          </Pressable>
+        ))}
+      </CustomBottomSheet>
 
       {/* Reminder Call Bottom Sheet */}
-      <BottomSheetModal
-        ref={reminderSheetRef}
-        snapPoints={["60%"]}
-        backdropComponent={renderBackdrop}
-        backgroundStyle={{ backgroundColor: colors.surface }}
-        handleIndicatorStyle={{ backgroundColor: colors.border }}
+      <CustomBottomSheet
+        visible={reminderSheetVisible}
+        onClose={() => setReminderSheetVisible(false)}
+        snapPoint="60%"
+        backgroundColor={colors.surface}
+        handleColor={colors.border}
       >
-        <BottomSheetScrollView style={{ flex: 1 }}>
-          <View style={{ paddingHorizontal: 20, paddingBottom: 16 }}>
-            <Text style={{ fontSize: 18, fontWeight: "600", color: colors.text }}>Schedule Reminder Call</Text>
-            <Text style={{ fontSize: 14, color: colors.textSecondary, marginTop: 4 }}>
-              Set up an automated reminder call
+        <View style={{ paddingHorizontal: 20, paddingBottom: 16 }}>
+          <Text style={{ fontSize: 18, fontWeight: "600", color: colors.text }}>Schedule Reminder Call</Text>
+          <Text style={{ fontSize: 14, color: colors.textSecondary, marginTop: 4 }}>
+            Set up an automated reminder call
+          </Text>
+        </View>
+
+        <View style={{ paddingHorizontal: 20, gap: 16 }}>
+          <View>
+            <Text style={{ fontSize: 13, fontWeight: "500", color: colors.textSecondary, marginBottom: 6 }}>
+              Phone Number
             </Text>
-          </View>
-
-          <View style={{ paddingHorizontal: 20, gap: 16 }}>
-            <View>
-              <Text style={{ fontSize: 13, fontWeight: "500", color: colors.textSecondary, marginBottom: 6 }}>
-                Phone Number
-              </Text>
-              <TextInput
-                style={{
-                  backgroundColor: colors.surfaceSecondary,
-                  borderRadius: 12,
-                  padding: 14,
-                  fontSize: 16,
-                  color: colors.text,
-                }}
-                placeholder="+919876543210"
-                placeholderTextColor={colors.textTertiary}
-                value={reminderPhone}
-                onChangeText={setReminderPhone}
-                keyboardType="phone-pad"
-              />
-            </View>
-
-            <View>
-              <Text style={{ fontSize: 13, fontWeight: "500", color: colors.textSecondary, marginBottom: 6 }}>
-                Date & Time
-              </Text>
-              <TextInput
-                style={{
-                  backgroundColor: colors.surfaceSecondary,
-                  borderRadius: 12,
-                  padding: 14,
-                  fontSize: 16,
-                  color: colors.text,
-                }}
-                placeholder="2024-12-25T09:00:00"
-                placeholderTextColor={colors.textTertiary}
-                value={reminderTime}
-                onChangeText={setReminderTime}
-              />
-            </View>
-
-            <View>
-              <Text style={{ fontSize: 13, fontWeight: "500", color: colors.textSecondary, marginBottom: 6 }}>
-                Message (optional)
-              </Text>
-              <TextInput
-                style={{
-                  backgroundColor: colors.surfaceSecondary,
-                  borderRadius: 12,
-                  padding: 14,
-                  fontSize: 16,
-                  color: colors.text,
-                }}
-                placeholder="Time to take your medication"
-                placeholderTextColor={colors.textTertiary}
-                value={reminderMessage}
-                onChangeText={setReminderMessage}
-              />
-            </View>
-
-            <Pressable
-              onPress={handleScheduleReminder}
-              disabled={isScheduling}
+            <TextInput
               style={{
-                backgroundColor: colors.primary,
+                backgroundColor: colors.surfaceSecondary,
                 borderRadius: 12,
-                padding: 16,
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "center",
-                opacity: isScheduling ? 0.7 : 1,
+                padding: 14,
+                fontSize: 16,
+                color: colors.text,
               }}
-            >
-              {isScheduling ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <MaterialCommunityIcons name="clock-check" size={20} color="#FFFFFF" />
-              )}
-              <Text style={{ fontSize: 15, fontWeight: "600", color: "#FFFFFF", marginLeft: 8 }}>
-                {isScheduling ? "Scheduling..." : "Schedule Reminder"}
-              </Text>
-            </Pressable>
+              placeholder="+919876543210"
+              placeholderTextColor={colors.textTertiary}
+              value={reminderPhone}
+              onChangeText={setReminderPhone}
+              keyboardType="phone-pad"
+            />
           </View>
-        </BottomSheetScrollView>
-      </BottomSheetModal>
+
+          <View>
+            <Text style={{ fontSize: 13, fontWeight: "500", color: colors.textSecondary, marginBottom: 6 }}>
+              Date & Time
+            </Text>
+            <TextInput
+              style={{
+                backgroundColor: colors.surfaceSecondary,
+                borderRadius: 12,
+                padding: 14,
+                fontSize: 16,
+                color: colors.text,
+              }}
+              placeholder="2024-12-25T09:00:00"
+              placeholderTextColor={colors.textTertiary}
+              value={reminderTime}
+              onChangeText={setReminderTime}
+            />
+          </View>
+
+          <View>
+            <Text style={{ fontSize: 13, fontWeight: "500", color: colors.textSecondary, marginBottom: 6 }}>
+              Message (optional)
+            </Text>
+            <TextInput
+              style={{
+                backgroundColor: colors.surfaceSecondary,
+                borderRadius: 12,
+                padding: 14,
+                fontSize: 16,
+                color: colors.text,
+              }}
+              placeholder="Time to take your medication"
+              placeholderTextColor={colors.textTertiary}
+              value={reminderMessage}
+              onChangeText={setReminderMessage}
+            />
+          </View>
+
+          <Pressable
+            onPress={handleScheduleReminder}
+            disabled={isScheduling}
+            style={{
+              backgroundColor: colors.primary,
+              borderRadius: 12,
+              padding: 16,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: isScheduling ? 0.7 : 1,
+            }}
+          >
+            {isScheduling ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <MaterialCommunityIcons name="clock-check" size={20} color="#FFFFFF" />
+            )}
+            <Text style={{ fontSize: 15, fontWeight: "600", color: "#FFFFFF", marginLeft: 8 }}>
+              {isScheduling ? "Scheduling..." : "Schedule Reminder"}
+            </Text>
+          </Pressable>
+        </View>
+      </CustomBottomSheet>
+
+      {/* Pairing Code QR Sheet (patients) */}
+      <CustomBottomSheet
+        visible={qrSheetVisible}
+        onClose={() => setQrSheetVisible(false)}
+        snapPoint="55%"
+        backgroundColor={colors.surface}
+        handleColor={colors.border}
+      >
+        <View style={{ paddingHorizontal: 24, paddingBottom: 32, alignItems: "center" }}>
+          <Text style={{ fontSize: 18, fontWeight: "600", color: colors.text }}>Your Pairing Code</Text>
+          <Text style={{ fontSize: 14, color: colors.textSecondary, marginTop: 6, textAlign: "center", lineHeight: 20 }}>
+            Share this code with your caregiver so they can link and monitor your tests.
+          </Text>
+
+          <View
+            style={{
+              backgroundColor: "#FFFFFF",
+              padding: 16,
+              borderRadius: 16,
+              marginTop: 24,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            {pairingCode ? (
+              <QRCode value={pairingCode} size={200} color="#0F172A" backgroundColor="#FFFFFF" />
+            ) : null}
+          </View>
+
+          <Text
+            selectable
+            style={{
+              fontSize: 26,
+              fontWeight: "700",
+              letterSpacing: 4,
+              color: colors.text,
+              marginTop: 24,
+              textAlign: "center",
+            }}
+          >
+            {pairingCode || "—"}
+          </Text>
+        </View>
+      </CustomBottomSheet>
     </SafeAreaView>
   );
 }

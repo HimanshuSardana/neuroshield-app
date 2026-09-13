@@ -1,10 +1,10 @@
 """
-Sarvam AI powered Hindi conversation bot.
+Sarvam AI powered voice conversation bot for NeuroShield.
 
 When active, listens to the remote caller via Sarvam STT,
-generates a response, and speaks it back via Sarvam TTS.
+generates a response using Sarvam Chat API, and speaks it back via Sarvam TTS.
 
-Flow:  incoming PCM audio → Sarvam STT → bot logic → Sarvam TTS → SCO TX
+Flow:  incoming PCM audio → Sarvam STT → Sarvam Chat → Sarvam TTS → SCO TX
 """
 from __future__ import annotations
 
@@ -22,10 +22,10 @@ from typing import Callable, Optional
 logger = logging.getLogger(__name__)
 
 # How much audio (in seconds) to accumulate before sending for STT
-LISTEN_DURATION = 4.0
+LISTEN_DURATION = 1.5
 
-# Minimum audio bytes before attempting STT (~0.5s)
-MIN_AUDIO_BYTES = 8000
+# Minimum audio bytes before attempting STT (~0.3s)
+MIN_AUDIO_BYTES = 4800
 
 # Bot speaker
 SPEAKER = "shubh"
@@ -33,13 +33,35 @@ SPEAKER = "shubh"
 # Sarvam API model IDs
 TTS_MODEL = "bulbul:v3"
 STT_MODEL = "saaras:v3"
+CHAT_MODEL = "sarvam-105b"
 TARGET_LANG = "hi-IN"
+
+# NeuroShield system prompt
+SYSTEM_PROMPT = """You are NeuroShield AI, a helpful health assistant for the NeuroShield project.
+
+About NeuroShield:
+- NeuroShield is a portable, AI-driven neurological screening system for early detection of Schizophrenia (SCZ) and Alzheimer's Disease (AD)
+- It uses a single EEG channel recorded via ESP32 + BioAmp EXG Pill hardware (costs under ₹1,500)
+- A multi-output deep learning model (CNN-LSTM) analyzes EEG signals and produces risk scores for both conditions
+- The system includes a React Native mobile app with BLE connectivity and role-based authentication (caregiver/patient)
+- It supports Hindi and other Indian languages via Bluetooth HFP voice integration with Sarvam AI
+
+Your role:
+- Answer health-related questions in simple, clear language (Hindi preferred)
+- Explain how NeuroShield works when asked
+- Provide general information about neurological health, EEG, and brain health
+- Be empathetic, professional, and reassuring
+- Keep responses concise (2-3 sentences) for voice conversation
+- If you don't know something, say so honestly
+- Never provide medical diagnoses - always recommend consulting a doctor
+
+Respond in the same language the user speaks. Keep responses short and suitable for voice."""
 
 
 class SarvamBot:
     """
     Manages a conversational bot loop:
-      listen → transcribe (Sarvam STT) → respond → speak (Sarvam TTS) → loop
+      listen → transcribe (Sarvam STT) → respond (Sarvam Chat) → speak (Sarvam TTS) → loop
     """
 
     def __init__(
@@ -47,12 +69,17 @@ class SarvamBot:
         send_pcm: Callable[[bytes], int],
         on_status: Optional[Callable[[str], None]] = None,
         sample_rate: int = 16000,
+        greeting: Optional[str] = None,
+        system_prompt: Optional[str] = None,
+        language: str = "hi",
     ):
         self.send_pcm = send_pcm
         self.on_status = on_status
         self.sample_rate = sample_rate
         self.sample_width = 2
         self.channels = 1
+        self.language = language
+        self.target_lang = f"{language}-IN"
 
         self.running = False
         self._thread: Optional[threading.Thread] = None
@@ -67,6 +94,18 @@ class SarvamBot:
         # Sarvam client (lazy)
         self._client = None
 
+        # Conversation history for multi-turn chat
+        self._chat_history: list[dict] = []
+
+        # System prompt
+        self._system_prompt = system_prompt or SYSTEM_PROMPT
+        # Greeting text (can be overridden)
+        self._greeting_text = greeting or (
+            "नमस्ते! मैं NeuroShield AI सहायक हूँ। "
+            "मैं आपके स्वास्थ्य संबंधी सवालों में मदद के लिए यहाँ हूँ। "
+            "कृपया बोलिए।"
+        )
+
         # Greeting already spoken
         self._greeted = False
 
@@ -77,6 +116,7 @@ class SarvamBot:
         self.running = True
         self._speaking.clear()
         self._greeted = False
+        self._chat_history = []
 
         self._status("Bot starting...")
         self._thread = threading.Thread(
@@ -111,11 +151,8 @@ class SarvamBot:
         """Main loop: listen → transcribe → respond → speak → repeat."""
 
         # Small delay then greet
-        time.sleep(0.5)
-        self._speak(
-            "नमस्ते, मैं आपका AI सहायक हूँ। "
-            "मैं सर्वम AI द्वारा संचालित हूँ। कृपया बोलिए।"
-        )
+        time.sleep(0.3)
+        self._speak(self._greeting_text)
         self._greeted = True
 
         chunk_bytes = int(self.sample_rate * 2 * LISTEN_DURATION)
@@ -166,7 +203,7 @@ class SarvamBot:
                 if silent_since is None:
                     silent_since = time.monotonic()
                 elif (
-                    time.monotonic() - silent_since >= 1.5
+                    time.monotonic() - silent_since >= 0.8
                     and buf_len >= MIN_AUDIO_BYTES
                 ):
                     with self._lock:
@@ -177,7 +214,7 @@ class SarvamBot:
                 silent_since = None
                 last_size = buf_len
 
-            time.sleep(0.05)
+            time.sleep(0.02)
 
         return None
 
@@ -225,76 +262,57 @@ class SarvamBot:
 
     def _generate_response(self, text: str) -> Optional[str]:
         """
-        Generate a Hindi response based on the user's input.
-        Simple rule-based for now.
+        Generate a response using Sarvam Chat API with conversation history.
+        Falls back to simple responses if API fails.
         """
-        text_lower = text.lower()
+        try:
+            client = self._get_client()
 
-        # Greetings / introduction
-        if any(
-            g in text_lower
-            for g in [
-                "नमस्ते", "नमस्कार", "हैलो", "hello", "hi",
-                "नमो", "प्रणाम",
-            ]
-        ):
-            return (
-                "नमस्ते! मैं आपका AI सहायक हूँ। "
-                "मैं सर्वम AI टेक्नोलॉजी द्वारा संचालित हूँ। "
-                "आप कैसे हैं?"
+            # Add user message to history
+            self._chat_history.append({"role": "user", "content": text})
+
+            # Keep history manageable (last 10 turns)
+            if len(self._chat_history) > 20:
+                self._chat_history = self._chat_history[-20:]
+
+            response = client.chat.completions(
+                model=CHAT_MODEL,
+                messages=[
+                    {"role": "system", "content": self._system_prompt},
+                    *self._chat_history,
+                ],
+                max_tokens=150,
+                temperature=0.7,
             )
 
-        # Well-being
-        if any(
-            g in text_lower
-            for g in [
-                "कैसे हो", "कैसे हैं", "how are you", "क्या हाल",
-                "कैसा है", "कुशल",
-            ]
-        ):
-            return "मैं बिल्कुल ठीक हूँ, धन्यवाद! आप कैसे हैं? क्या मैं आपकी कोई सहायता कर सकता हूँ?"
+            if response and response.choices:
+                assistant_text = response.choices[0].message.content
+                if assistant_text:
+                    # Add assistant response to history
+                    self._chat_history.append({"role": "assistant", "content": assistant_text})
+                    return assistant_text.strip()
 
-        # Gratitude
-        if any(
-            g in text_lower
-            for g in ["धन्यवाद", "शुक्रिया", "thanks", "thank you", "थैंक्स"]
-        ):
-            return "आपका स्वागत है! क्या कोई और चीज़ है जिसमें मैं आपकी मदद कर सकता हूँ?"
-
-        # Farewell
-        if any(
-            g in text_lower
-            for g in [
-                "अलविदा", "bye", "फिर मिलेंगे", "गुडबाय",
-                "विदा", "चलता हूँ",
-            ]
-        ):
-            self._status("🤖 Bot: अलविदा! फिर मिलेंगे।")
-            # Don't speak, just let the loop respond once more
             return None
 
-        # Time inquiry
-        if any(g in text_lower for g in ["समय", "time", "क्या बजा", "टाइम", "कितने बजे"]):
-            import datetime
+        except Exception as e:
+            logger.error("Sarvam Chat error: %s", e)
+            # Fallback to simple response
+            return self._fallback_response(text)
 
-            now = datetime.datetime.now()
-            # Format time in Hindi-style
-            h, m = now.hour, now.minute
-            return f"अभी समय है {h} बजकर {m} मिनट।"
+    def _fallback_response(self, text: str) -> str:
+        """Simple fallback response when Chat API fails."""
+        text_lower = text.lower()
 
-        # Name inquiry
-        if any(g in text_lower for g in ["तुम्हारा नाम", "आपका नाम", "what is your name", "who are you", "कौन हो"]):
-            return "मेरा नाम सर्वम बॉट है। मैं एक AI सहायक हूँ जो सर्वम AI द्वारा संचालित है।"
+        if any(g in text_lower for g in ["नमस्ते", "नमस्कार", "हैलो", "hello", "hi"]):
+            return "नमस्ते! मैं NeuroShield AI हूँ। आप कैसे हैं?"
 
-        # Who made you
-        if any(g in text_lower for g in ["किसने बनाया", "बनाया किसने", "who made you", "तुम्हें किसने"]):
-            return "मुझे सर्वम AI टीम ने बनाया है। मैं बुलबुल और सारस मॉडल द्वारा संचालित हूँ।"
+        if any(g in text_lower for g in ["धन्यवाद", "शुक्रिया", "thanks", "thank you"]):
+            return "आपका स्वागत है! क्या कोई और सवाल है?"
 
-        # Default — echo-style response
-        return (
-            f"आपने कहा: {text[:100]}. "
-            "यह बहुत दिलचस्प है। कृपया और बताइए।"
-        )
+        if any(g in text_lower for g in ["अलविदा", "bye", "गुडबाय"]):
+            return "अलविदा! फिर मिलेंगे।"
+
+        return "मैं समझ गया। कृपया और बताइए।"
 
     # ── TTS ───────────────────────────────────────────────────────────────────
 
@@ -315,14 +333,14 @@ class SarvamBot:
             self._speaking.clear()
 
     def _text_to_pcm(self, text: str) -> Optional[bytes]:
-        """Convert Hindi text to PCM audio via Sarvam TTS + ffmpeg."""
+        """Convert text to PCM audio via Sarvam TTS + ffmpeg."""
         try:
             client = self._get_client()
 
             response = client.text_to_speech.convert(
                 model=TTS_MODEL,
                 text=text,
-                target_language_code=TARGET_LANG,
+                language_code=self.target_lang,
                 speaker=SPEAKER,
                 output_audio_codec="wav",
                 speech_sample_rate=self.sample_rate,

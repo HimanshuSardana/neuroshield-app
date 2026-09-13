@@ -9,6 +9,12 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
+  pushgateway:
+    image: prom/pushgateway:latest
+    container_name: pushgateway
+    ports:
+      - "9091:9091"
+
   grafana:
     image: grafana/grafana:latest
     container_name: grafana
@@ -28,6 +34,7 @@ services:
       - "host.docker.internal:host-gateway"
     depends_on:
       - prometheus
+      - pushgateway
 
 volumes:
   grafana-data:

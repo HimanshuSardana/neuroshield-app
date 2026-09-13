@@ -15,15 +15,21 @@ function TabIcon({ icon, color, focused }: { icon: string; color: string; focuse
 }
 
 export default function MainLayout() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, user } = useAuth();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
 
+  // All hooks must be called unconditionally before any early return.
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
       router.replace("/(auth)/login");
     }
   }, [isAuthenticated, isLoading]);
+
+  // Don't render Tabs while loading OR while unauthenticated.
+  // The redirect useEffect navigates to login; we just need to avoid
+  // mounting the Tabs + their children during that transition.
+  if (isLoading || !isAuthenticated) return null;
 
   return (
     <Tabs
@@ -52,13 +58,15 @@ export default function MainLayout() {
           tabBarIcon: ({ color, focused }) => <TabIcon icon="home" color={color} focused={focused} />,
         }}
       />
-      <Tabs.Screen
-        name="devices"
-        options={{
-          title: "Devices",
-          tabBarIcon: ({ color, focused }) => <TabIcon icon="bluetooth" color={color} focused={focused} />,
-        }}
-      />
+      {user?.role !== "caregiver" && (
+        <Tabs.Screen
+          name="devices"
+          options={{
+            title: "Devices",
+            tabBarIcon: ({ color, focused }) => <TabIcon icon="bluetooth" color={color} focused={focused} />,
+          }}
+        />
+      )}
       <Tabs.Screen
         name="profile"
         options={{
@@ -66,6 +74,8 @@ export default function MainLayout() {
           tabBarIcon: ({ color, focused }) => <TabIcon icon="cog" color={color} focused={focused} />,
         }}
       />
+      {/* Patient detail / add screens are pushed onto the stack, never shown as tabs. */}
+      <Tabs.Screen name="patients" options={{ href: null }} />
     </Tabs>
   );
 }

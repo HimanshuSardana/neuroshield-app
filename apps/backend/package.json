@@ -29,6 +29,7 @@
     "drizzle-orm": "^0.45.2",
     "hono": "^4.7.0",
     "jose": "^6.2.8",
+    "onnxruntime-node": "^1.27.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {

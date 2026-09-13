@@ -1,0 +1,21 @@
+{
+  "n_channels": 1,
+  "n_samples": 1280,
+  "target_fs": 256,
+  "window_sec": 5.0,
+  "n_classes": 3,
+  "classes": [
+    "Healthy",
+    "Schizophrenia",
+    "Alzheimer's"
+  ],
+  "patch_size": 10,
+  "d_model": 64,
+  "nhead": 8,
+  "num_layers": 4,
+  "dim_ff": 128,
+  "dropout": 0.0,
+  "test_accuracy": 0.526797385620915,
+  "test_f1": 0.5828951755706411,
+  "mean_cv_f1": 0.6349058946795727
+}

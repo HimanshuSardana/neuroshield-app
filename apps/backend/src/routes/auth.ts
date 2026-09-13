@@ -6,6 +6,7 @@ import { users } from "../db/schema";
 import { eq } from "drizzle-orm";
 import { sendOtp, verifyOtp } from "../lib/otp";
 import { signToken } from "../lib/jwt";
+import { generatePairingCode } from "../lib/pairing";
 
 const app = new OpenAPIHono();
 
@@ -43,6 +44,7 @@ const TokenResponse = z.object({
     name: z.string(),
     phone: z.string(),
     role: z.enum(["caregiver", "patient"]),
+    pairingCode: z.string().nullable(),
   }),
 });
 
@@ -90,8 +92,17 @@ app.openapi(registerRoute, async (c) => {
     return c.json({ error: "Phone number already registered" }, 409);
   }
 
+  // Generate a unique pairing code for patients (caregivers don't need one).
+  let pairingCode: string | undefined;
+  if (role === "patient") {
+    pairingCode = generatePairingCode();
+    while (await db.query.users.findFirst({ where: eq(users.pairingCode, pairingCode) })) {
+      pairingCode = generatePairingCode();
+    }
+  }
+
   // Create user
-  await db.insert(users).values({ name, phone, role });
+  await db.insert(users).values({ name, phone, role, pairingCode });
 
   // Send OTP
   await sendOtp(phone);
@@ -197,6 +208,7 @@ app.openapi(verifyRoute, async (c) => {
       name: user.name,
       phone: user.phone,
       role: user.role as "caregiver" | "patient",
+      pairingCode: user.pairingCode ?? null,
     },
   });
 });

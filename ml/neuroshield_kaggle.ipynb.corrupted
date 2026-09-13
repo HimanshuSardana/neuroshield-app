@@ -1,0 +1,981 @@
+{
+ "cells": [
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "# 🧠 NeuroShield — Schizophrenia & Alzheimer's Detection from EEG\n",
+    "\n",
+    "Training on **two public EEG datasets** for 3-class classification with 4 deep learning architectures.\n",
+    "\n",
+    "## Datasets\n",
+    "\n",
+    "| Dataset | Condition | Subjects | Channels | Format | Source |\n",
+    "|---------|-----------|----------|----------|--------|--------|\n",
+    "| **RepOD** | Schizophrenia + Healthy | 28 (14 SZ + 14 HC) | 19 | EDF | [repod.icm.edu.pl](https://repod.icm.edu.pl/dataset.xhtml?persistentId=doi:10.18150/repod.0107441) |\n",
+    "| **Kaggle EEG AD** | Alzheimer's | ~100 patients | 16 | CSV | [kaggle.com](https://www.kaggle.com/datasets/ucimachinelearning/eeg-alzheimers-dataset) |\n",
+    "\n",
+    "### Combined 3-Class Problem\n",
+    "\n",
+    "| Class | Label | Source |\n",
+    "|-------|-------|--------|\n",
+    "| **Healthy** | 0 | RepOD (14 subjects) |\n",
+    "| **Schizophrenia** | 1 | RepOD (14 subjects) |\n",
+    "| **Alzheimer's** | 2 | Kaggle EEG AD dataset |\n",
+    "\n",
+    "## Model Architectures\n",
+    "\n",
+    "| # | Architecture | Key Idea |\n",
+    "|---|-------------|----------|\n",
+    "| 1 | **1D CNN** | Pure convolutional feature extraction |\n",
+    "| 2 | **CNN + LSTM** | Conv features → Bidirectional LSTM |\n",
+    "| 3 | **CNN + GRU** | Conv features → Bidirectional GRU (lighter) |\n",
+    "| 4 | **EEG Transformer** | Positional encoding → Multi-head self-attention |\n",
+    "\n",
+    "## Pipeline\n",
+    "```\n",
+    "Download (EDF + CSV) → Load & Preprocess → Segment (5s windows) → Normalize →\n",
+    "    ↓\n",
+    "CNN / CNN+LSTM / CNN+GRU / Transformer → 3-Class Classification\n",
+    "    ↓\n",
+    "    [Healthy | Schizophrenia | Alzheimer's]\n",
+    "```"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "---\n",
+    "## 1. Setup & Imports"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "!pip install -q mne numpy pandas scikit-learn torch matplotlib seaborn tqdm"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "import os\n",
+    "import zipfile\n",
+    "import requests\n",
+    "import numpy as np\n",
+    "import pandas as pd\n",
+    "import matplotlib.pyplot as plt\n",
+    "import seaborn as sns\n",
+    "from pathlib import Path\n",
+    "from scipy import signal\n",
+    "from tqdm.notebook import tqdm\n",
+    "import mne\n",
+    "\n",
+    "import torch\n",
+    "import torch.nn as nn\n",
+    "import torch.nn.functional as F\n",
+    "from torch.utils.data import DataLoader, Dataset\n",
+    "from sklearn.model_selection import StratifiedKFold\n",
+    "from sklearn.metrics import classification_report, confusion_matrix, accuracy_score, f1_score\n",
+    "from sklearn.utils.class_weight import compute_class_weight\n",
+    "\n",
+    "import warnings\n",
+    "warnings.filterwarnings('ignore')\n",
+    "\n",
+    "np.random.seed(42)\n",
+    "torch.manual_seed(42)\n",
+    "\n",
+    "device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')\n",
+    "DATA_DIR = Path('data')\n",
+    "DATA_DIR.mkdir(exist_ok=True)\n",
+    "\n",
+    "CLASSES = {0: 'Healthy', 1: 'Schizophrenia', 2: \"Alzheimer's\"}\n",
+    "N_CLASSES = len(CLASSES)\n",
+    "\n",
+    "print(f'🖥️  Device: {device}')\n",
+    "print(f'🎯 Classes: {CLASSES}')"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "---\n",
+    "## 2. Download Datasets"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "# ── RepOD Schizophrenia Dataset (EDF) ────────────────────────────────────────\n",
+    "# 14 healthy (h01-h14) + 14 schizophrenia (s01-s14), 19 channels, 250 Hz\n",
+    "\n",
+    "REPOD_FILES = {\n",
+    "    'h01.edf': 'https://repod.icm.edu.pl/api/access/datafile/267',\n",
+    "    'h02.edf': 'https://repod.icm.edu.pl/api/access/datafile/260',\n",
+    "    'h03.edf': 'https://repod.icm.edu.pl/api/access/datafile/268',\n",
+    "    'h04.edf': 'https://repod.icm.edu.pl/api/access/datafile/278',\n",
+    "    'h05.edf': 'https://repod.icm.edu.pl/api/access/datafile/269',\n",
+    "    'h06.edf': 'https://repod.icm.edu.pl/api/access/datafile/270',\n",
+    "    'h07.edf': 'https://repod.icm.edu.pl/api/access/datafile/279',\n",
+    "    'h08.edf': 'https://repod.icm.edu.pl/api/access/datafile/271',\n",
+    "    'h09.edf': 'https://repod.icm.edu.pl/api/access/datafile/264',\n",
+    "    'h10.edf': 'https://repod.icm.edu.pl/api/access/datafile/272',\n",
+    "    'h11.edf': 'https://repod.icm.edu.pl/api/access/datafile/265',\n",
+    "    'h12.edf': 'https://repod.icm.edu.pl/api/access/datafile/256',\n",
+    "    'h13.edf': 'https://repod.icm.edu.pl/api/access/datafile/273',\n",
+    "    'h14.edf': 'https://repod.icm.edu.pl/api/access/datafile/274',\n",
+    "    's01.edf': 'https://repod.icm.edu.pl/api/access/datafile/275',\n",
+    "    's02.edf': 'https://repod.icm.edu.pl/api/access/datafile/261',\n",
+    "    's03.edf': 'https://repod.icm.edu.pl/api/access/datafile/276',\n",
+    "    's04.edf': 'https://repod.icm.edu.pl/api/access/datafile/266',\n",
+    "    's05.edf': 'https://repod.icm.edu.pl/api/access/datafile/257',\n",
+    "    's06.edf': 'https://repod.icm.edu.pl/api/access/datafile/277',\n",
+    "    's07.edf': 'https://repod.icm.edu.pl/api/access/datafile/262',\n",
+    "    's08.edf': 'https://repod.icm.edu.pl/api/access/datafile/258',\n",
+    "    's09.edf': 'https://repod.icm.edu.pl/api/access/datafile/254',\n",
+    "    's10.edf': 'https://repod.icm.edu.pl/api/access/datafile/252',\n",
+    "    's11.edf': 'https://repod.icm.edu.pl/api/access/datafile/263',\n",
+    "    's12.edf': 'https://repod.icm.edu.pl/api/access/datafile/253',\n",
+    "    's13.edf': 'https://repod.icm.edu.pl/api/access/datafile/255',\n",
+    "    's14.edf': 'https://repod.icm.edu.pl/api/access/datafile/259',\n",
+    "}\n",
+    "\n",
+    "# ── Kaggle EEG Alzheimer's Dataset (CSV) ─────────────────────────────────────\n",
+    "# 848K records, 16 channels (same 10-20 system minus T6/O1/O2), CC0 Public Domain\n",
+    "# Source: https://www.kaggle.com/datasets/ucimachinelearning/eeg-alzheimers-dataset\n",
+    "\n",
+    "ALZHEIMERS_URL = 'https://www.kaggle.com/datasets/ucimachinelearning/eeg-alzheimers-dataset/download?datasetVersionNumber=1'\n",
+    "\n",
+    "# Both datasets use the 10-20 EEG system\n",
+    "TARGET_FS = 250\n",
+    "WINDOW_SEC = 5\n",
+    "WINDOW_SAMPLES = TARGET_FS * WINDOW_SEC  # 1250\n",
+    "N_CHANNELS = 19\n",
+    "OVERLAP = 0.5\n",
+    "\n",
+    "CHANNEL_NAMES = [\n",
+    "    'Fp1', 'Fp2', 'F7', 'F3', 'Fz', 'F4', 'F8',\n",
+    "    'T3', 'C3', 'Cz', 'C4', 'T4',\n",
+    "    'T5', 'P3', 'Pz', 'P4', 'T6',\n",
+    "    'O1', 'O2'\n",
+    "]\n",
+    "\n",
+    "# Kaggle CSV has these 16 channels (missing T6, O1, O2)\n",
+    "KAGGLE_CHANNELS = ['Fp1','Fp2','F7','F3','Fz','F4','F8','T3','C3','Cz','C4','T4','T5','P3','Pz','P4']\n",
+    "\n",
+    "print(f'Window: {WINDOW_SEC}s = {WINDOW_SAMPLES} samples @ {TARGET_FS} Hz')\n",
+    "print(f'Target channels: {N_CHANNELS} (full 10-20)')\n",
+    "print(f'Kaggle CSV channels: {len(KAGGLE_CHANNELS)} (padded to {N_CHANNELS} with zeros)')"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "def download_file(url, dest_path):\n",
+    "    \"\"\"Download a file with progress.\"\"\"\n",
+    "    dest_path = Path(dest_path)\n",
+    "    dest_path.parent.mkdir(parents=True, exist_ok=True)\n",
+    "    if dest_path.exists() and dest_path.stat().st_size > 1000:\n",
+    "        return dest_path\n",
+    "    try:\n",
+    "        resp = requests.get(url, stream=True, timeout=120)\n",
+    "        resp.raise_for_status()\n",
+    "        with open(dest_path, 'wb') as f:\n",
+    "            for chunk in resp.iter_content(8192):\n",
+    "                f.write(chunk)\n",
+    "        return dest_path\n",
+    "    except Exception as e:\n",
+    "        print(f'  ❌ {e}')\n",
+    "        return None\n",
+    "\n",
+    "\n",
+    "# ── Download RepOD ───────────────────────────────────────────────────────────\n",
+    "repod_dir = DATA_DIR / 'repod'\n",
+    "print('Downloading RepOD Schizophrenia Dataset (EDF)...')\n",
+    "repod_files = {}\n",
+    "for fname, url in tqdm(REPOD_FILES.items(), desc='RepOD'):\n",
+    "    path = download_file(url, repod_dir / fname)\n",
+    "    if path:\n",
+    "        repod_files[fname] = path\n",
+    "print(f'✅ RepOD: {len(repod_files)}/{len(REPOD_FILES)} files\\n')\n",
+    "\n",
+    "# ── Download Kaggle Alzheimer's ──────────────────────────────────────────────\n",
+    "alz_dir = DATA_DIR / 'alzheimers'\n",
+    "alz_csv = alz_dir / 'AD_all_patients.csv'\n",
+    "\n",
+    "if not alz_csv.exists():\n",
+    "    print('Downloading Kaggle EEG Alzheimer\\'s Dataset (CSV)...')\n",
+    "    print('  ⚠️  Requires Kaggle API token (~37 MB)')\n",
+    "    print('  If download fails, run in Kaggle notebook or manually download:')\n",
+    "    print(f'  https://www.kaggle.com/datasets/ucimachinelearning/eeg-alzheimers-dataset')\n",
+    "    print(f'  Place CSV at: {alz_csv}')\n",
+    "    \n",
+    "    # Try kaggle CLI\n",
+    "    import subprocess\n",
+    "    try:\n",
+    "        subprocess.run([\n",
+    "            'kaggle', 'datasets', 'download', '-d',\n",
+    "            'ucimachinelearning/eeg-alzheimers-dataset',\n",
+    "            '-p', str(alz_dir), '--unzip'\n",
+    "        ], capture_output=True, check=True)\n",
+    "        print('  ✅ Downloaded via kaggle CLI')\n",
+    "    except Exception:\n",
+    "        # Try direct URL (may require auth)\n",
+    "        zip_path = alz_dir / 'alz.zip'\n",
+    "        path = download_file(ALZHEIMERS_URL, zip_path)\n",
+    "        if path and zip_path.exists():\n",
+    "            try:\n",
+    "                with zipfile.ZipFile(zip_path) as z:\n",
+    "                    z.extractall(alz_dir)\n",
+    "                zip_path.unlink()\n",
+    "            except Exception as e:\n",
+    "                print(f'  ❌ Unzip failed: {e}')\n",
+    "else:\n",
+    "    print(f'✅ Kaggle Alzheimer\\'s CSV already exists: {alz_csv}')\n",
+    "\n",
+    "# Find the CSV file\n",
+    "alz_csv = None\n",
+    "for f in alz_dir.glob('*.csv'):\n",
+    "    if 'ad' in f.name.lower() or 'all' in f.name.lower():\n",
+    "        alz_csv = f\n",
+    "        break\n",
+    "if alz_csv is None:\n",
+    "    csvs = list(alz_dir.glob('*.csv'))\n",
+    "    if csvs:\n",
+    "        alz_csv = csvs[0]\n",
+    "\n",
+    "if alz_csv:\n",
+    "    print(f'✅ Found: {alz_csv.name}')\n",
+    "else:\n",
+    "    print('❌ Alzheimer\\'s CSV not found. Please download manually.')"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "---\n",
+    "## 3. Load & Preprocess"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "def load_edf_as_array(edf_path, target_fs=TARGET_FS, n_channels=N_CHANNELS):\n",
+    "    \"\"\"Load EDF → (n_channels, n_samples) array.\"\"\"\n",
+    "    try:\n",
+    "        raw = mne.io.read_raw_edf(str(edf_path), preload=True, verbose=False)\n",
+    "        picks = mne.pick_types(raw.info, eeg=True)\n",
+    "        if len(picks) == 0:\n",
+    "            return None\n",
+    "        picks = picks[:min(n_channels, len(picks))]\n",
+    "        data = raw.get_data(picks=picks)\n",
+    "        fs = int(raw.info['sfreq'])\n",
+    "        if fs != target_fs:\n",
+    "            data = signal.resample(data, int(data.shape[1] * target_fs / fs), axis=1)\n",
+    "        if data.shape[0] < n_channels:\n",
+    "            data = np.vstack([data, np.zeros((n_channels - data.shape[0], data.shape[1]))])\n",
+    "        return data[:n_channels, :]\n",
+    "    except Exception as e:\n",
+    "        print(f'  ❌ {edf_path.name}: {e}')\n",
+    "        return None\n",
+    "\n",
+    "\n",
+def load_alzheimers_csv(csv_path, n_channels=N_CHANNELS, target_fs=TARGET_FS, ad_group_size=14):
+    """
+    Load Kaggle Alzheimer's CSV.
+    Columns: Fp1, Fp2, F7, F3, Fz, F4, F8, T3, C3, Cz, C4, T4, T5, P3, Pz, P4, status
+    Returns (segments, groups) where groups are contiguous PATIENT-BLOCK ids.
+    """
+    "    df = pd.read_csv(csv_path)\n",
+    "    print(f'  CSV shape: {df.shape}')\n",
+    "    print(f'  Columns: {list(df.columns)}')\n",
+    "    print(f'  Status values: {df[\"status\"].unique() if \"status\" in df.columns else \"N/A\"}')\n",
+    "    \n",
+    "    # Get EEG columns (exclude status)\n",
+    "    eeg_cols = [c for c in KAGGLE_CHANNELS if c in df.columns]\n",
+    "    print(f'  EEG channels found: {len(eeg_cols)}: {eeg_cols}')\n",
+    "    \n",
+    "    # The CSV has rows = time samples, with multiple subjects concatenated\n",
+    "    # Each subject's data is a contiguous block\n",
+    "    # We need to segment into windows\n",
+    "    \n",
+    "    eeg_data = df[eeg_cols].values.T  # (n_found_channels, n_samples)\n",
+    "    \n",
+    "    # Pad to 19 channels\n",
+    "    if eeg_data.shape[0] < n_channels:\n",
+    "        pad = np.zeros((n_channels - eeg_data.shape[0], eeg_data.shape[1]))\n",
+    "        eeg_data = np.vstack([eeg_data, pad])\n",
+    "    \n",
+    # Segment into windows, assigning each window to a contiguous PATIENT BLOCK group.
+    # Patients are concatenated sequentially in the CSV, so window // ad_group_size
+    # approximates per-patient grouping -> GroupKFold can hold whole patients out.
+    segments, groups = [], []
+    step = int(WINDOW_SAMPLES * (1 - OVERLAP))
+    wid = 0
+    for start in range(0, eeg_data.shape[1] - WINDOW_SAMPLES + 1, step):
+        seg = eeg_data[:n_channels, start:start + WINDOW_SAMPLES]
+        if np.max(np.abs(seg)) > 1e-6:
+            segments.append(seg.astype(np.float32))
+            groups.append(wid // ad_group_size)
+        wid += 1
+    
+    return segments, groups
+    "\n",
+    "\n",
+    "def segment_eeg(data, window_samples=WINDOW_SAMPLES, overlap=OVERLAP):\n",
+    "    \"\"\"Segment continuous EEG into windows.\"\"\"\n",
+    "    step = int(window_samples * (1 - overlap))\n",
+    "    segments = []\n",
+    "    for start in range(0, data.shape[1] - window_samples + 1, step):\n",
+    "        seg = data[:, start:start + window_samples]\n",
+    "        if np.max(np.abs(seg)) > 1e-6:\n",
+    "            segments.append(seg)\n",
+    "    return segments\n",
+    "\n",
+    "\n",
+    "print('✅ Preprocessing functions defined.')"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "# ── Load RepOD (Healthy + Schizophrenia) ─────────────────────────────────────\n",
+    "\n",
+    "all_segments = []\n",
+    "all_labels = []\n",
+    "all_subjects = []\n",
+    "\n",
+    "print('Loading RepOD subjects...')\n",
+    "for fname, fpath in repod_files.items():\n",
+    "    label = 0 if fname.startswith('h') else 1\n",
+    "    data = load_edf_as_array(fpath)\n",
+    "    if data is None:\n",
+    "        continue\n",
+    "    segs = segment_eeg(data)\n",
+    "    all_segments.extend(segs)\n",
+    "    all_labels.extend([label] * len(segs))\n",
+    "    all_subjects.extend([fname.replace('.edf', '')] * len(segs))\n",
+    "    print(f'  {fname}: {data.shape[1]/TARGET_FS:.1f}s → {len(segs)} segments [{CLASSES[label]}]')\n",
+    "\n",
+    "repod_count = len(all_segments)\n",
+    "print(f'\\n✅ RepOD: {repod_count} segments')\n",
+    "\n",
+    "# ── Load Kaggle Alzheimer's ──────────────────────────────────────────────────\n",
+    "\n",
+    "if alz_csv:\n",
+    "    print(f'\\nLoading Alzheimer\\'s CSV: {alz_csv.name}...')\n",
+    alz_segs, alz_groups = load_alzheimers_csv(alz_csv)
+    
+    # LEAKAGE FIX: subsample by PATIENT BLOCK (group), NOT by individual window.
+    # Keeping each patient's windows together lets GroupKFold hold entire
+    # patients out of a fold so no AD subject leaks across train/validation.
+    unique_groups = np.unique(alz_groups)
+    np.random.RandomState(42).shuffle(unique_groups)
+    sel_idx = []
+    for g in unique_groups:
+        sel_idx.extend([k for k, gg in enumerate(alz_groups) if gg == g])
+    alz_segs = [alz_segs[k] for k in sel_idx]
+    alz_groups = [alz_groups[k] for k in sel_idx]
+    
+    all_segments.extend(alz_segs)
+    all_labels.extend([2] * len(alz_segs))  # 2 = Alzheimer's
+    all_subjects.extend([f'AD_{g}' for g in alz_groups])  # group id = pseudo-patient
+    "    \n",
+    "    print(f'✅ Alzheimer\\'s: {len(alz_segs)} segments (subsampled)')\n",
+    "else:\n",
+    "    print('⚠️  Alzheimer\\'s data not loaded. Only 2 classes available.')\n",
+    "\n",
+    "# ── Combine ──────────────────────────────────────────────────────────────────\n",
+    "\n",
+    "X = np.array(all_segments, dtype=np.float32)\n",
+    "y = np.array(all_labels, dtype=np.int64)\n",
+    "\n",
+    "print(f'\\n{\"=\" * 60}')\n",
+    "print(f'  📊 COMBINED DATASET')\n",
+    "print(f'{\"=\" * 60}')\n",
+    "print(f'  Shape: {X.shape} → (segments, channels, samples)')\n",
+    "for cls_id, cls_name in CLASSES.items():\n",
+    "    n = int((y == cls_id).sum())\n",
+    "    print(f'  {cls_name:15s}: {n:5d} ({n/len(y)*100:.1f}%)')\n",
+    "print(f'{\"=\" * 60}')"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "---\n",
+    "## 4. Dataset & Augmentation"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "class EEGDataset(Dataset):\n",
+    "    def __init__(self, X, y, augment=False):\n",
+    "        self.X = torch.FloatTensor(X)\n",
+    "        self.y = torch.LongTensor(y)\n",
+    "        self.augment = augment\n",
+    "    \n",
+    "    def __len__(self):\n",
+    "        return len(self.X)\n",
+    "    \n",
+    "    def __getitem__(self, idx):\n",
+    "        x = self.X[idx].clone()\n",
+    "        if self.augment:\n",
+    "            if np.random.rand() < 0.5:\n",
+    "                x += 0.05 * torch.randn_like(x)\n",
+    "            if np.random.rand() < 0.3:\n",
+    "                x = torch.roll(x, np.random.randint(-50, 50), dims=-1)\n",
+    "            if np.random.rand() < 0.3:\n",
+    "                x *= np.random.uniform(0.8, 1.2)\n",
+    "        return x, self.y[idx]\n",
+    "\n",
+    "\n",
+    "# Normalize per-channel\n",
+    "X_norm = np.zeros_like(X)\n",
+    "for i in range(len(X)):\n",
+    "    for ch in range(X.shape[1]):\n",
+    "        m, s = X[i, ch].mean(), X[i, ch].std() + 1e-8\n",
+    "        X_norm[i, ch] = (X[i, ch] - m) / s\n",
+    "\n",
+    "class_weights = compute_class_weight('balanced', classes=np.arange(N_CLASSES), y=y)\n",
+    "class_weights_t = torch.FloatTensor(class_weights).to(device)\n",
+    "\n",
+    "print(f'✅ Normalized {len(X_norm)} segments')\n",
+    "print(f'   Class weights: {dict(zip(CLASSES.values(), [f\"{w:.3f}\" for w in class_weights]))}')"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "---\n",
+    "## 5. Model Architectures\n",
+    "\n",
+    "All share a **CNN backbone** and output **3-class logits**.\n",
+    "\n",
+    "```\n",
+    "Input: (batch, 19, 1250)\n",
+    "    ↓\n",
+    "┌─────────────────────────────────────┐\n",
+    "│       CNN Backbone (4 blocks)       │\n",
+    "│  Conv1D → BN → ReLU → MaxPool × 4  │\n",
+    "└─────────────────────────────────────┘\n",
+    "    ↓ (batch, 128, seq_len)\n",
+    "┌──────────┬──────────┬──────────┐\n",
+    "│   CNN    │ CNN+LSTM │ CNN+GRU  │  Transformer\n",
+    "└──────────┴──────────┴──────────┘\n",
+    "    ↓          ↓          ↓          ↓\n",
+    "  (3,)       (3,)       (3,)       (3,)  ← 3-class logits\n",
+    "```"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "class CNNBackbone(nn.Module):\n",
+    "    def __init__(self, n_ch=19):\n",
+    "        super().__init__()\n",
+    "        self.net = nn.Sequential(\n",
+    "            nn.Conv1d(n_ch, 32, 7, padding=3), nn.BatchNorm1d(32), nn.ReLU(), nn.MaxPool1d(2),\n",
+    "            nn.Conv1d(32, 64, 5, padding=2), nn.BatchNorm1d(64), nn.ReLU(), nn.MaxPool1d(2),\n",
+    "            nn.Conv1d(64, 128, 5, padding=2), nn.BatchNorm1d(128), nn.ReLU(), nn.MaxPool1d(2),\n",
+    "            nn.Conv1d(128, 128, 3, padding=1), nn.BatchNorm1d(128), nn.ReLU(), nn.MaxPool1d(2),\n",
+    "        )\n",
+    "    def forward(self, x): return self.net(x)\n",
+    "\n",
+    "class CNNOnly(nn.Module):\n",
+    "    def __init__(self, n_ch=19, n_cls=3):\n",
+    "        super().__init__()\n",
+    "        self.backbone = CNNBackbone(n_ch)\n",
+    "        self.head = nn.Sequential(\n",
+    "            nn.AdaptiveAvgPool1d(1), nn.Flatten(),\n",
+    "            nn.Linear(128, 64), nn.BatchNorm1d(64), nn.ReLU(), nn.Dropout(0.4),\n",
+    "            nn.Linear(64, 32), nn.ReLU(), nn.Dropout(0.3), nn.Linear(32, n_cls))\n",
+    "    def forward(self, x): return self.head(self.backbone(x))\n",
+    "\n",
+    "class CNN_LSTM(nn.Module):\n",
+    "    def __init__(self, n_ch=19, hidden=128, layers=2, n_cls=3):\n",
+    "        super().__init__()\n",
+    "        self.backbone = CNNBackbone(n_ch)\n",
+    "        self.lstm = nn.LSTM(128, hidden, layers, batch_first=True, bidirectional=True, dropout=0.3)\n",
+    "        self.head = nn.Sequential(\n",
+    "            nn.Linear(hidden*2, 64), nn.BatchNorm1d(64), nn.ReLU(), nn.Dropout(0.4), nn.Linear(64, n_cls))\n",
+    "    def forward(self, x):\n",
+    "        h = self.backbone(x).permute(0,2,1)\n",
+    "        out, _ = self.lstm(h)\n",
+    "        return self.head(out[:, -1, :])\n",
+    "\n",
+    "class CNN_GRU(nn.Module):\n",
+    "    def __init__(self, n_ch=19, hidden=128, layers=2, n_cls=3):\n",
+    "        super().__init__()\n",
+    "        self.backbone = CNNBackbone(n_ch)\n",
+    "        self.gru = nn.GRU(128, hidden, layers, batch_first=True, bidirectional=True, dropout=0.3)\n",
+    "        self.head = nn.Sequential(\n",
+    "            nn.Linear(hidden*2, 64), nn.BatchNorm1d(64), nn.ReLU(), nn.Dropout(0.4), nn.Linear(64, n_cls))\n",
+    "    def forward(self, x):\n",
+    "        h = self.backbone(x).permute(0,2,1)\n",
+    "        out, _ = self.gru(h)\n",
+    "        return self.head(out[:, -1, :])\n",
+    "\n",
+    "class PositionalEncoding(nn.Module):\n",
+    "    def __init__(self, d, max_len=500):\n",
+    "        super().__init__()\n",
+    "        pe = torch.zeros(max_len, d)\n",
+    "        pos = torch.arange(max_len).float().unsqueeze(1)\n",
+    "        div = torch.exp(torch.arange(0, d, 2).float() * (-np.log(10000)/d))\n",
+    "        pe[:, 0::2] = torch.sin(pos * div)\n",
+    "        pe[:, 1::2] = torch.cos(pos * div)\n",
+    "        self.register_buffer('pe', pe.unsqueeze(0))\n",
+    "    def forward(self, x): return x + self.pe[:, :x.size(1)]\n",
+    "\n",
+    "class EEGTransformer(nn.Module):\n",
+    "    def __init__(self, n_ch=19, d=128, nhead=8, nlayers=3, dff=256, drop=0.2, n_cls=3):\n",
+    "        super().__init__()\n",
+    "        self.backbone = CNNBackbone(n_ch)\n",
+    "        self.posenc = PositionalEncoding(d)\n",
+    "        layer = nn.TransformerEncoderLayer(d, nhead, dff, drop, batch_first=True, activation='gelu')\n",
+    "        self.transformer = nn.TransformerEncoder(layer, nlayers)\n",
+    "        self.head = nn.Sequential(\n",
+    "            nn.AdaptiveAvgPool1d(1), nn.Flatten(),\n",
+    "            nn.LayerNorm(d), nn.Linear(d, 64), nn.GELU(), nn.Dropout(0.3), nn.Linear(64, n_cls))\n",
+    "    def forward(self, x):\n",
+    "        h = self.backbone(x).permute(0,2,1)\n",
+    "        h = self.transformer(self.posenc(h))\n",
+    "        return self.head(h.permute(0,2,1))\n",
+    "\n",
+    "# Summary\n",
+    "model_fns = {\n",
+    "    'CNN':         lambda: CNNOnly(N_CHANNELS, N_CLASSES),\n",
+    "    'CNN+LSTM':    lambda: CNN_LSTM(N_CHANNELS, n_cls=N_CLASSES),\n",
+    "    'CNN+GRU':     lambda: CNN_GRU(N_CHANNELS, n_cls=N_CLASSES),\n",
+    "    'Transformer':  lambda: EEGTransformer(N_CHANNELS, n_cls=N_CLASSES),\n",
+    "}\n",
+    "print('Model sizes:')\n",
+    "for n, fn in model_fns.items():\n",
+    "    print(f'  {n:15s}: {sum(p.numel() for p in fn().parameters()):,} params')"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "---\n",
+    "## 6. Training"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "class EarlyStopping:\n",
+    "    def __init__(self, patience=15):\n",
+    "        self.patience, self.counter, self.best, self.stop = patience, 0, None, False\n",
+    "    def step(self, loss):\n",
+    "        if self.best is None or loss < self.best - 1e-4:\n",
+    "            self.best, self.counter = loss, 0\n",
+    "        else:\n",
+    "            self.counter += 1\n",
+    "            if self.counter >= self.patience: self.stop = True\n",
+    "        return self.stop\n",
+    "\n",
+    "def train_epoch(model, loader, criterion, opt, device):\n",
+    "    model.train()\n",
+    "    total, correct, n = 0, 0, 0\n",
+    "    for xb, yb in loader:\n",
+    "        xb, yb = xb.to(device), yb.to(device)\n",
+    "        opt.zero_grad()\n",
+    "        logits = model(xb)\n",
+    "        loss = criterion(logits, yb)\n",
+    "        loss.backward()\n",
+    "        nn.utils.clip_grad_norm_(model.parameters(), 1.0)\n",
+    "        opt.step()\n",
+    "        total += loss.item() * len(yb)\n",
+    "        correct += (logits.argmax(1) == yb).sum().item()\n",
+    "        n += len(yb)\n",
+    "    return total / n, correct / n\n",
+    "\n",
+    "def evaluate(model, loader, criterion, device):\n",
+    "    model.eval()\n",
+    "    total, preds, labels = 0, [], []\n",
+    "    with torch.no_grad():\n",
+    "        for xb, yb in loader:\n",
+    "            xb, yb = xb.to(device), yb.to(device)\n",
+    "            logits = model(xb)\n",
+    "            total += criterion(logits, yb).item() * len(yb)\n",
+    "            preds.append(logits.argmax(1).cpu().numpy())\n",
+    "            labels.append(yb.cpu().numpy())\n",
+    "    preds, labels = np.concatenate(preds), np.concatenate(labels)\n",
+    "    return {\n",
+    "        'loss': total / len(labels),\n",
+    "        'acc': accuracy_score(labels, preds),\n",
+    "        'f1': f1_score(labels, preds, average='macro'),\n",
+    "        'f1w': f1_score(labels, preds, average='weighted'),\n",
+    "        'preds': preds, 'labels': labels\n",
+    "    }\n",
+    "\n",
+    "print('✅ Ready.')"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "---\n",
+    "## 7. Cross-Validation"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "N_FOLDS, N_EPOCHS, BS, LR, WD = 5, 80, 32, 1e-3, 1e-4\n",
+    "\n",
+# LEAKAGE FIX: split by SUBJECT GROUP, not by segment.
+# GroupKFold keeps every segment from one subject (and one AD patient block)
+# in a single fold, so no subject's data leaks across train/validation.
+try:
+    from sklearn.model_selection import StratifiedGroupKFold
+    skf = StratifiedGroupKFold(n_splits=N_FOLDS, shuffle=True, random_state=42)
+    _split = skf.split(X_norm, y, groups=all_subjects)
+except ImportError:
+    from sklearn.model_selection import GroupKFold
+    skf = GroupKFold(n_splits=N_FOLDS)
+    _split = skf.split(X_norm, y, groups=all_subjects)
+
+results = {n: {'acc': [], 'f1': [], 'f1w': [], 'hist': {}} for n in model_fns}
+
+for mname, mfn in model_fns.items():
+    print(f'\n{"="*60}')
+    print(f'  🏋️ {mname}')
+    print(f'{"="*60}')
+    f_acc, f_f1, f_f1w = [], [], []
+    
+    for fold, (trn, val) in enumerate(_split):
+    "        print(f'  Fold {fold+1}/{N_FOLDS}', end=' ')\n",
+    "        \n",
+    "        trn_loader = DataLoader(EEGDataset(X_norm[trn], y[trn], augment=True), BS, shuffle=True, drop_last=True)\n",
+    "        val_loader = DataLoader(EEGDataset(X_norm[val], y[val]), BS)\n",
+    "        \n",
+    "        model = mfn().to(device)\n",
+    "        crit = nn.CrossEntropyLoss(weight=class_weights_t)\n",
+    "        opt = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=WD)\n",
+    "        sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, N_EPOCHS, 1e-6)\n",
+    "        es = EarlyStopping(15)\n",
+    "        \n",
+    "        best_f1, hist = 0, {'tl': [], 'vl': [], 'va': [], 'vf': []}\n",
+    "        for ep in range(N_EPOCHS):\n",
+    "            tl, ta = train_epoch(model, trn_loader, crit, opt, device)\n",
+    "            vm = evaluate(model, val_loader, crit, device)\n",
+    "            sched.step()\n",
+    "            hist['tl'].append(tl); hist['vl'].append(vm['loss'])\n",
+    "            hist['va'].append(vm['acc']); hist['vf'].append(vm['f1'])\n",
+    "            if vm['f1'] > best_f1:\n",
+    "                best_f1 = vm['f1']; best_m = vm\n",
+    "                best_st = {k: v.cpu().clone() for k, v in model.state_dict().items()}\n",
+    "            if es.step(vm['loss']): break\n",
+    "            if (ep+1) % 20 == 0:\n",
+    "                print(f'| Ep {ep+1:3d} Acc {vm[\"acc\"]:.3f} F1 {vm[\"f1\"]:.3f}', end=' ')\n",
+    "        \n",
+    "        model.load_state_dict(best_st)\n",
+    "        f_acc.append(best_m['acc']); f_f1.append(best_m['f1']); f_f1w.append(best_m['f1w'])\n",
+    "        print(f'→ Best F1 {best_m[\"f1\"]:.4f}')\n",
+    "    \n",
+    "    results[mname] = {'acc': f_acc, 'f1': f_f1, 'f1w': f_f1w, 'hist': hist}\n",
+    "    print(f'  📊 Acc: {np.mean(f_acc):.4f}±{np.std(f_acc):.4f}  F1: {np.mean(f_f1):.4f}±{np.std(f_f1):.4f}')\n",
+    "\n",
+    "print(f'\\n{\"=\"*60}')\n",
+    "print('✅ All done!')\n",
+    "print(f'{\"=\"*60}')"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "---\n",
+    "## 8. Comparison"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "# Results table\n",
+    "rows = []\n",
+    "for n, r in results.items():\n",
+    "    rows.append({'Model': n, 'Acc': f\"{np.mean(r['acc']):.4f}±{np.std(r['acc']):.4f}\",\n",
+    "                 'F1': f\"{np.mean(r['f1']):.4f}±{np.std(r['f1']):.4f}\",\n",
+    "                 'F1_mean': np.mean(r['f1'])})\n",
+    "rdf = pd.DataFrame(rows).sort_values('F1_mean', ascending=False)\n",
+    "\n",
+    "print('\\n' + '='*70)\n",
+    "print('  📊 MODEL COMPARISON (5-Fold CV)')\n",
+    "print('='*70)\n",
+    "for _, r in rdf.iterrows():\n",
+    "    print(f'  {r[\"Model\"]:15s} │ Acc: {r[\"Acc\"]} │ F1: {r[\"F1\"]}')\n",
+    "print('='*70)\n",
+    "print(f'  🏆 Best: {rdf.iloc[0][\"Model\"]}')\n",
+    "print('='*70)\n",
+    "\n",
+    "# Visualization\n",
+    "fig, axes = plt.subplots(2, 2, figsize=(14, 10))\n",
+    "fig.suptitle('NeuroShield — 3-Class Comparison\\n(Healthy / Schizophrenia / Alzheimer\\'s)', fontweight='bold')\n",
+    "colors = {'CNN': '#0ea5e9', 'CNN+LSTM': '#8b5cf6', 'CNN+GRU': '#f59e0b', 'Transformer': '#10b981'}\n",
+    "ms = rdf['Model'].values\n",
+    "\n",
+    "for i, (metric, label) in enumerate([('Acc', 'Accuracy'), ('F1_mean', 'F1 (macro)')]):\n",
+    "    ax = axes[0, i]\n",
+    "    vals = rdf[metric].values\n",
+    "    bars = ax.bar(ms, vals, color=[colors[m] for m in ms], alpha=0.8, edgecolor='black')\n",
+    "    for b, v in zip(bars, vals): ax.text(b.get_x()+b.get_width()/2, v+0.02, f'{v:.3f}', ha='center', fontweight='bold')\n",
+    "    ax.set_title(label); ax.set_ylim(0.2, 1.0)\n",
+    "    if i == 0: ax.axhline(1/3, color='gray', ls='--', alpha=0.5, label='Random'); ax.legend()\n",
+    "    ax.grid(axis='y', alpha=0.3)\n",
+    "\n",
+    "ax = axes[1, 0]\n",
+    "for n in results:\n",
+    "    h = results[n]['hist']\n",
+    "    if h.get('vf'): ax.plot(h['vf'], label=n, color=colors[n], lw=2)\n",
+    "ax.set(xlabel='Epoch', ylabel='Val F1', title='Training'); ax.legend(); ax.grid(alpha=0.3)\n",
+    "\n",
+    "ax = axes[1, 1]\n",
+    "counts = [(y==i).sum() for i in range(N_CLASSES)]\n",
+    "ax.pie(counts, labels=[CLASSES[i] for i in range(N_CLASSES)],\n",
+    "       colors=['#34d399','#0ea5e9','#f472b6'], autopct='%1.1f%%', startangle=90, textprops={'fontsize':11})\n",
+    "ax.set_title('Class Distribution')\n",
+    "\n",
+    "plt.tight_layout()\n",
+    "plt.savefig('model_comparison.png', dpi=150, bbox_inches='tight')\n",
+    "plt.show()"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "---\n",
+    "## 9. Confusion Matrix — Best Model"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+from sklearn.model_selection import GroupShuffleSplit
+
+best_name = rdf.iloc[0]['Model']
+print(f'🏆 Final eval (held-out SUBJECT GROUPS): {best_name}')
+
+# LEAKAGE FIX: held-out test = ENTIRE subject groups, never seen in training.
+gss = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=42)
+tr_idx, te_idx = next(gss.split(X_norm, y, groups=all_subjects))
+print(f'  Train: {len(tr_idx)} segs | Test (held-out groups): {len(te_idx)} segs')
+
+trn_loader = DataLoader(EEGDataset(X_norm[tr_idx], y[tr_idx], augment=True), BS, shuffle=True, drop_last=True)
+test_loader = DataLoader(EEGDataset(X_norm[te_idx], y[te_idx]), BS)
+
+fm = model_fns[best_name]().to(device)
+crit = nn.CrossEntropyLoss(weight=class_weights_t)
+opt = torch.optim.AdamW(fm.parameters(), lr=LR, weight_decay=WD)
+
+for ep in range(100):
+    tl, ta = train_epoch(fm, trn_loader, crit, opt, device)
+    if (ep+1) % 25 == 0: print(f'  Ep {ep+1}/100 Loss {tl:.4f} Acc {ta:.4f}')
+    "\n",
+m = evaluate(fm, test_loader, crit, device)
+cm = confusion_matrix(m['labels'], m['preds'])
+cm_pct = cm.astype(float) / cm.sum(1, keepdims=True) * 100
+
+fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+sns.heatmap(cm, annot=True, fmt='d', cmap='Blues', ax=axes[0],
+            xticklabels=CLASSES.values(), yticklabels=CLASSES.values())
+axes[0].set(xlabel='Predicted', ylabel='True', title='Counts (held-out subjects)')
+sns.heatmap(cm_pct, annot=True, fmt='.1f', cmap='Blues', ax=axes[1],
+            xticklabels=CLASSES.values(), yticklabels=CLASSES.values())
+axes[1].set(xlabel='Predicted', ylabel='True', title='% (held-out subjects)')
+plt.suptitle(f'Confusion Matrix — {best_name} (held-out subjects)', fontweight='bold')
+plt.tight_layout()
+plt.savefig('confusion_matrix.png', dpi=150, bbox_inches='tight')
+plt.show()
+
+print(classification_report(m['labels'], m['preds'], target_names=list(CLASSES.values()), digits=4))
+
+# Per-SUBJECT majority vote = realistic clinical metric (one verdict per patient)
+test_subj = np.array(all_subjects)[te_idx]
+subj_true, subj_pred, uniq = [], [], np.unique(test_subj)
+for s in uniq:
+    mask = test_subj == s
+    subj_true.append(int(np.bincount(m['labels'][mask]).argmax()))
+    subj_pred.append(int(np.bincount(m['preds'][mask]).argmax()))
+print(f'\n  🩺 Per-SUBJECT accuracy (majority vote): '
+      f'{accuracy_score(subj_true, subj_pred):.4f} across {len(uniq)} held-out subjects')
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "---\n",
+    "## 10. Inference Demo"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "def predict_eeg(data, model):\n",
+    "    model.eval()\n",
+    "    segs = segment_eeg(data)\n",
+    "    if not segs: return {'class': '?', 'probs': {}}\n",
+    "    segs = np.array(segs, dtype=np.float32)\n",
+    "    for i in range(len(segs)):\n",
+    "        for ch in range(segs.shape[1]):\n",
+    "            m, s = segs[i,ch].mean(), segs[i,ch].std()+1e-8\n",
+    "            segs[i,ch] = (segs[i,ch]-m)/s\n",
+    "    with torch.no_grad():\n",
+    "        logits = model(torch.FloatTensor(segs).to(device))\n",
+    "        probs = F.softmax(logits, 1).mean(0).cpu().numpy()\n",
+    "    cls = int(probs.argmax())\n",
+    "    return {'class': CLASSES[cls], 'conf': float(probs[cls]),\n",
+    "            'probs': {CLASSES[i]: float(probs[i]) for i in range(N_CLASSES)}, 'n': len(segs)}\n",
+    "\n",
+    "# Test on one subject from each class\n",
+    "test_files = []\n",
+    "for f in sorted(repod_files):\n",
+    "    if f == 'h01.edf': test_files.append((f, repod_files[f], 'Healthy'))\n",
+    "    if f == 's01.edf': test_files.append((f, repod_files[f], 'Schizophrenia'))\n",
+    "\n",
+    "print('='*50)\n",
+    "print('  🔍 INFERENCE DEMO')\n",
+    "print('='*50)\n",
+    "for fname, fpath, true in test_files:\n",
+    "    data = load_edf_as_array(fpath)\n",
+    "    if data is not None:\n",
+    "        r = predict_eeg(data, fm)\n",
+    "        print(f'\\n  True: {true}')\n",
+    "        print(f'  {fname} ({r[\"n\"]} segments)')\n",
+    "        for cls, p in r['probs'].items():\n",
+    "            bar = '█' * int(p * 30)\n",
+    "            marker = ' ←' if cls == r['class'] else ''\n",
+    "            print(f'    {cls:15s}: {p:6.1%} {bar}{marker}')\n",
+    "print(f'\\n⚠️  Screening tool only — not a diagnosis.')"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "---\n",
+    "## 11. Save"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "import joblib\n",
+    "os.makedirs('checkpoints', exist_ok=True)\n",
+    "torch.save({\n",
+    "    'model_state_dict': fm.state_dict(),\n",
+    "    'model_class': best_name,\n",
+    "    'n_channels': N_CHANNELS,\n",
+    "    'n_classes': N_CLASSES,\n",
+    "    'window_samples': WINDOW_SAMPLES,\n",
+    "    'target_fs': TARGET_FS,\n",
+    "    'channel_names': CHANNEL_NAMES,\n",
+    "    'class_names': CLASSES,\n",
+    "}, 'checkpoints/neuroshield_multiclass.pt')\n",
+    "rdf.to_csv('checkpoints/model_comparison.csv', index=False)\n",
+    "print('💾 Saved to checkpoints/')"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "---\n",
+    "## Summary\n",
+    "\n",
+    "| Dataset | Condition | Source | Download Method |\n",
+    "|---------|-----------|--------|------------------|\n",
+    "| **RepOD** | SZ + HC | repod.icm.edu.pl | Direct HTTP (EDF) |\n",
+    "| **Kaggle EEG AD** | Alzheimer's | kaggle.com | Kaggle CLI / manual (CSV) |\n",
+    "\n",
+    "### To use on Kaggle:\n",
+    "1. Add the [EEG Alzheimer's Dataset](https://www.kaggle.com/datasets/ucimachinelearning/eeg-alzheimers-dataset) as input data\n",
+    "2. Set `alz_csv` to point to `../input/eeg-alzheimers-dataset/AD_all_patients.csv`\n",
+    "3. Run all cells\n",
+    "\n",
+    "### Citation\n",
+    "```\n",
+    "Datasets:\n",
+    "  - RepOD Schizophrenia EEG (doi:10.18150/repod.0107441)\n",
+    "  - UCI EEG Alzheimer's Dataset (CC0 Public Domain)\n",
+    "\n",
+    "NeuroShield: AI-Powered Neurological Disorder Screening\n",
+    "Capstone Project, Thapar Institute of Engineering and Technology\n",
+    "```"
+   ]
+  }
+ ],
+ "metadata": {
+  "kaggle": {
+   "accelerator": "gpu",
+   "dataSources": [],
+   "isGpuEnabled": true,
+   "isInternetEnabled": true,
+   "language": "python"
+  },
+  "kernelspec": {
+   "display_name": "Python 3",
+   "language": "python",
+   "name": "python3"
+  },
+  "language_info": {
+   "name": "python",
+   "version": "3.10.0"
+  }
+ },
+ "nbformat": 4,
+ "nbformat_minor": 4
+}

@@ -7,6 +7,8 @@ import { apiReference } from "@scalar/hono-api-reference";
 import authRoutes from "./routes/auth";
 import voiceRoutes from "./routes/voice";
 import callsRoutes from "./routes/calls";
+import careRoutes from "./routes/care";
+import inferenceRoutes from "./routes/inference";
 import { initTelemetry, shutdownTelemetry } from "./otel";
 
 // Load .env.local
@@ -68,6 +70,8 @@ app.get("/swagger", swaggerUI({ url: "/openapi.json" }));
 app.route("/", authRoutes);
 app.route("/", voiceRoutes);
 app.route("/", callsRoutes);
+app.route("/", careRoutes);
+app.route("/", inferenceRoutes);
 
 // Health check
 app.get("/health", (c) => {

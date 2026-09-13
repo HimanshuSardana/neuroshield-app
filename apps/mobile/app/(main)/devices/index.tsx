@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useCallback } from "react";
 import { View, Text, FlatList, Pressable, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useTheme } from "../../../context/ThemeContext";
@@ -27,9 +27,13 @@ export default function DevicesScreen() {
   const { colors } = useTheme();
   const [devices, setDevices] = useState<PairedDevice[]>([]);
 
-  useEffect(() => {
-    loadDevices().then(setDevices);
-  }, []);
+  // Reload whenever the screen gains focus so a device paired on the
+  // Scan screen shows up immediately (no app reload needed).
+  useFocusEffect(
+    useCallback(() => {
+      loadDevices().then(setDevices);
+    }, [])
+  );
 
   const removeDevice = async (id: string) => {
     const updated = devices.filter((d) => d.id !== id);

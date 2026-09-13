@@ -76,6 +76,7 @@
 #set table(
   stroke: 0.5pt,
   inset: 8pt,
+  align: left,
 )
 
 #show table: set text(size: 10pt)  // Table content font: 10
@@ -92,7 +93,11 @@
 
 #v(0.5cm)
 
-*NeuroShield*
+Early and accessible screening for neurological disorders remains a significant challenge, particularly in regions with limited access to specialized diagnostic infrastructure. This report presents NeuroShield, a low-cost, portable system designed to simultaneously assess the risk of Alzheimer's Disease and Schizophrenia through single-channel electroencephalography (EEG). Unlike conventional diagnostic setups that rely on multi-channel, gel-based electrode arrays and require specialized clinical supervision, NeuroShield combines compact, affordable acquisition hardware with a lightweight, multi-output learning pipeline capable of generating condition-specific risk scores from a shared feature representation.
+
+The proposed system operates across three coordinated stages — signal acquisition, on-device feature extraction and inference, and result delivery through a mobile application. Several model variants were developed and evaluated to identify the most effective approach for extracting discriminative temporal patterns from resting-state EEG recordings. The mobile application supports role-based access for patients and caregivers, wireless connectivity with the acquisition hardware, and voice-assisted interaction in Hindi, thereby improving usability for non-English-speaking users. A backend service handles authentication, data management, and system observability to support reliable operation.
+
+By consolidating affordable hardware, multi-condition risk prediction, and multilingual accessibility into a single integrated platform, NeuroShield aims to make preliminary neurological screening more widely available, particularly in underserved and resource-constrained settings, while emphasizing that its output is intended to support — not replace — clinical evaluation by qualified professionals.
 
 #pagebreak()
 
@@ -134,7 +139,7 @@ _Counter Signed By:_
     Dr. Ashima Singh
 
     #align(right)[
-      Assistant Professor \
+      Associate Professor \
       CSED, \
       TIET, Patiala
     ]
@@ -176,6 +181,54 @@ Date:
 
 #pagebreak()
 
+#outline(title: [List of Figures], target: figure.where(kind: image))
+
+#pagebreak()
+
+#outline(title: [List of Tables], target: figure.where(kind: table))
+
+#pagebreak()
+
+= List of Abbreviations
+
+#v(0.5cm)
+
+#table(
+  columns: (1fr, 3fr),
+  align: (center, left),
+  stroke: 0.5pt,
+  inset: 8pt,
+  table.header([*Abbreviation*], [*Full Form*]),
+  [AD], [Alzheimer's Disease],
+  [AI], [Artificial Intelligence],
+  [API], [Application Programming Interface],
+  [BCE], [Binary Cross-Entropy],
+  [BE], [Bachelor of Engineering],
+  [BLE], [Bluetooth Low Energy],
+  [CNN], [Convolutional Neural Network],
+  [CPG], [Capstone Project Group],
+  [CSED], [Computer Science and Engineering Department],
+  [EEG], [Electroencephalography],
+  [EXG], [Extracellular Recording (BioAmp EXG Pill)],
+  [GELU], [Gaussian Error Linear Unit],
+  [GRU], [Gated Recurrent Unit],
+  [HFP], [Hands-Free Profile (Bluetooth)],
+  [LSTM], [Long Short-Term Memory],
+  [ML], [Machine Learning],
+  [MLP], [Multi-Layer Perceptron],
+  [ONNX], [Open Neural Network Exchange],
+  [ORM], [Object-Relational Mapping],
+  [OTP], [One-Time Password],
+  [REST], [Representational State Transfer],
+  [SCZ], [Schizophrenia],
+  [STT], [Speech-to-Text],
+  [TIET], [Thapar Institute of Engineering and Technology],
+  [TTS], [Text-to-Speech],
+  [UI], [User Interface],
+)
+
+#pagebreak()
+
 = Introduction
 
 == Project Overview
@@ -210,10 +263,21 @@ NeuroShield helps solve this problem by providing:
 == Research Gaps
 A survey of existing related literature reveals the following gaps:
 
-#table(columns: (
-    2fr,
-    1fr,
-  ))[*Gap*][*Reference*][Existing EEG based diagnosis systems target only a single neurological condition][Shoeibi et al.][Clinical-grade EEG systems require 16-64 channels i.e multiple gel electrodes, making them inconvenient for home-based screening. There exists limited literature about work on single-channel EEG.][Casson, 2017][Existing models for EEG-based classification are usually trained and evaluated on a select group of people and lack generalisability][Wang et al., 2024][Existing wearable EEG systems for neurological screening rarely integrate with mobiles, limiting their usability in low-resource/technologically-weak areas][Sharma & Joshi, 2021]
+#figure(
+  table(
+    columns: (2fr, 1fr),
+    [*Gap*], [*Reference*],
+    [Existing EEG based diagnosis systems target only a single neurological condition], [@shoeibi2021],
+    [Clinical-grade EEG systems require 16-64 channels i.e multiple gel electrodes, making them inconvenient for home-based screening.],
+    [Casson, 2017],
+
+    [Existing models for EEG-based classification are usually trained and evaluated on a select group of people and lack generalisability],
+    [Wang et al., 2024],
+
+    [Existing wearable EEG systems for neurological screening rarely integrate with mobiles], [@sharma2021],
+  ),
+  caption: [Identified Research Gaps],
+) <tab:research-gaps>
 
 == Problem Definition and Scope
 
@@ -259,10 +323,19 @@ The panel approved these objectives during the Proposal Evaluation.
 == Methodology
 
 == Project Outcomes and Deliverables
-#table(columns: (
-    3fr,
-    1fr,
-  ))[*Deliverable*][*Status*][ESP32-based firmware with real-time EEG filtering and BLE streaming][Completed][Multi-output ML Pipeline][In-progress][React Native Mobile App][Completed][RESTful backend with Auth and OTel][Completed][Bluetooth HFP Bridge with Voicebot integration][In-progress][Clinical validation on real-world populace][Planned]
+#figure(
+  table(
+    columns: (3fr, 1fr),
+    [*Deliverable*], [*Status*],
+    [ESP32-based firmware with real-time EEG filtering and BLE streaming], [Completed],
+    [Multi-output ML Pipeline], [In-progress],
+    [React Native Mobile App], [Completed],
+    [RESTful backend with Auth and OTel], [Completed],
+    [Bluetooth HFP Bridge with Voicebot integration], [In-progress],
+    [Clinical validation on real-world populace], [Planned],
+  ),
+  caption: [Project Outcomes and Deliverables],
+) <tab:deliverables>
 
 == Novelty of Work
 1. *One System For Multiple Predictions*: NeuroShield can predict the risk of getting Schizophrenia and Alzheimer’s Disease using one EEG channel. It does this by using one feature extractor and separate output heads for each condition so it can make both predictions from the input.
@@ -292,18 +365,29 @@ EEG signals are indicative of electrical activity of the brain. These are record
 The signals are categorized into five "bands". _Delta_ (1-4Hz), _Theta_ (4-8Hz), _Alpha_ (8-13Hz), _Beta_ (13-30Hz) and _Gamma_ (30-50Hz). Each of these is associated with specific neurological conditions.
 
 Clinical research has established the following biomarkers for the conditions targetted by NeuroShield.
-- _Schizophrenia_: Reduced alpha power, increased theta and gamma activity (Shoeibi et al., 2021)
-- _Alzheimer's Disease_: Slowed peak alpha frequency (from 10Hz to 8Hz), increased theta/alpha ratio and elevated delta power (Wang et al., 2024)
+- _Schizophrenia_: Reduced alpha power, increased theta and gamma activity @shoeibi2021
+- _Alzheimer's Disease_: Slowed peak alpha frequency (from 10Hz to 8Hz), increased theta/alpha ratio and elevated delta power @wang2024lead
 
 === Existing Systems and Solutions
 
-#table(
-  columns: (1.5fr, 1.5fr, 1fr, 1fr)
-)[*System*][*Approach*][*Channels*][*Accuracy*][EEGNet (Lawhern et al., 2018)][Compact CNN with depthwise/separable convolutions][Varies (1--64)][73--97%][SzHNN (Sharma & Joshi, 2021)][CNN + LSTM hybrid for SCZ][19][99.9%][CNN-LSTM (Shoeibi et al., 2021)][1D-CNN + LSTM for SCZ][19][99.25%][LEAD (Wang et al., 2024)][Foundation model for AD detection][Multi-channel][90.91% (sensitivity)][ADformer (Wang et al., 2024)][Multi-granularity transformer for AD][Multi-channel][SOTA][EarSD (2024)][Ear-worn wearable for epilepsy][2][95.3%][NeuroShield (This Work)][CNN-LSTM / EEGNet multi-output][1][N/A (synthetic)]
+#figure(
+  table(
+    columns: (1.5fr, 1.5fr, 1fr, 1fr),
+    [*System*], [*Approach*], [*Channels*], [*Accuracy*],
+    [EEGNet @lawhern2018], [Compact CNN with depthwise/separable convolutions], [Varies (1--64)], [73--97%],
+    [SzHNN @sharma2021], [CNN + LSTM hybrid for SCZ], [19], [99.9%],
+    [CNN-LSTM @shoeibi2021], [1D-CNN + LSTM for SCZ], [19], [99.25%],
+    [LEAD @wang2024lead], [Foundation model for AD detection], [Multi-channel], [90.91% (sensitivity)],
+    [ADformer @wang2024adformer], [Multi-granularity transformer for AD], [Multi-channel], [SOTA],
+    [EarSD @earsd2024], [Ear-worn wearable for epilepsy], [2], [95.3%],
+    [NeuroShield (This Work)], [CNN-LSTM / EEGNet multi-output], [1], [N/A (synthetic)],
+  ),
+  caption: [Comparison of Existing EEG-Based Diagnostic Systems],
+) <tab:existing-systems>
 
 === Research Findings for Existing Literature
 + _Single-channel EEG_ has been validated for seizure detection (EarSD: 95.3% accuracy), confirming the feasibility of reduced-channel systems for neurological screening (2024).
-+ _CNN-LSTM architectures_ consistently outperform standalone CNN models for EEG classification tasks, achieving accuracy above 99% on single-condition SCZ detection (Shoeibi et al., 2021; Sharma & Joshi, 2021).
++ _CNN-LSTM architectures_ consistently outperform standalone CNN models for EEG classification tasks, achieving accuracy above 99% on single-condition SCZ detection @shoeibi2021 @sharma2021.
 
 
 
@@ -315,18 +399,21 @@ Despite extensive research in the field, the following problems remain unresolve
 
 
 === Survey of Tools and Technologies Used
-#table(
-  columns: (1fr, 2fr, 2fr),
-  align: (left, left, left),
-  table.header([*Category*], [*Technology*], [*Purpose*]),
-  [Hardware], [ESP32, BioAmp EXG Pill], [EEG acquisition and filtering],
-  [ML Framework], [PyTorch, scikit-learn], [Model development and evaluation],
-  [Mobile], [React Native, Expo, TypeScript], [Cross-platform mobile app],
-  [Backend], [Bun, Hono, Drizzle ORM], [RESTful API and database],
-  [Voice], [Sarvam AI], [Multilingual speech processing],
-  [Bluetooth], [BLE (react-native-ble-plx)], [Wireless connectivity],
-  [Observability], [OpenTelemetry, Grafana], [Telemetry and monitoring],
-)
+#figure(
+  table(
+    columns: (1fr, 2fr, 2fr),
+    align: (left, left, left),
+    table.header([*Category*], [*Technology*], [*Purpose*]),
+    [Hardware], [ESP32, BioAmp EXG Pill], [EEG acquisition and filtering],
+    [ML Framework], [PyTorch, scikit-learn], [Model development and evaluation],
+    [Mobile], [React Native, Expo, TypeScript], [Cross-platform mobile app],
+    [Backend], [Bun, Hono, Drizzle ORM], [RESTful API and database],
+    [Voice], [Sarvam AI], [Multilingual speech processing],
+    [Bluetooth], [BLE (react-native-ble-plx)], [Wireless connectivity],
+    [Observability], [OpenTelemetry, Grafana], [Telemetry and monitoring],
+  ),
+  caption: [Survey of Tools and Technologies],
+) <tab:tools-survey>
 
 
 == Software Requirement Specification
@@ -388,39 +475,53 @@ NeuroShield is made as a mobile health (mHealth) system with four main parts. Th
 
 
 == Cost Analysis
-#table(columns: (
-    2fr,
-    1fr,
-    1fr,
-  ))[*Component*][*Quantity*][*Cost (Rs.)*][ESP32 Development Board][1][500][BioAmp EXG Pill Kit][1][5,200][Jumper Wires][30][60][*Total Hardware Cost*][][*5,760*]
+#figure(
+  table(
+    columns: (2fr, 1fr, 1fr),
+    [*Component*], [*Quantity*], [*Cost (Rs.)*],
+    [ESP32 Development Board], [1], [500],
+    [BioAmp EXG Pill Kit], [1], [5,200],
+    [Jumper Wires], [30], [60],
+    [*Total Hardware Cost*], [], [*5,760*],
+  ),
+  caption: [Hardware Cost Analysis],
+) <tab:cost-analysis>
 
 == Risk Analysis
-#table(columns: (
-    2fr,
-    0.7fr,
-    2fr,
-  ))[*Risk*][*Impact*][*Mitigation*][Domain gap between synthetic and real EEG][High][Clinical Testing][BLE connectivity dropouts][Medium][Reconnection logic, buffering on ESP32][Model overfitting on small datasets][Medium][High dropout, L2 regularization and data augmentation]
+#figure(
+  table(
+    columns: (2fr, 0.7fr, 2fr),
+    [*Risk*], [*Impact*], [*Mitigation*],
+    [Domain gap between synthetic and real EEG], [High], [Clinical Testing],
+    [BLE connectivity dropouts], [Medium], [Reconnection logic, buffering on ESP32],
+    [Model overfitting on small datasets], [Medium], [High dropout, L2 regularization and data augmentation],
+  ),
+  caption: [Risk Analysis],
+) <tab:risk-analysis>
 
 #pagebreak()
 
 = Methodology Adopted
 
 == Investigative Techniques
-#table(
-  columns: (1fr, 1.5fr, 1.5fr),
-  table.header([*Technique*], [*Description*], [*Project Examples*]),
-  [Descriptive],
-  [Investigation where scientific questions are investigated and observations are recorded and catalogued.],
-  [EEG biomarker literature survey; hardware benchmarking],
+#figure(
+  table(
+    columns: (1fr, 1.5fr, 1.5fr),
+    table.header([*Technique*], [*Description*], [*Project Examples*]),
+    [Descriptive],
+    [Investigation where scientific questions are investigated and observations are recorded and catalogued.],
+    [EEG biomarker literature survey; hardware benchmarking],
 
-  [Comparative],
-  [Investigations comparing two objects or phenomena.],
-  [CNN-LSTM vs. EEGNet vs. MLP architecture comparison; synthetic vs. real data evaluation],
+    [Comparative],
+    [Investigations comparing two objects or phenomena.],
+    [CNN-LSTM vs. EEGNet vs. MLP architecture comparison; synthetic vs. real data evaluation],
 
-  [Experimental],
-  [Organized investigation with control groups, designed to test hypotheses with independent and dependent variables.],
-  [Hyperparameter tuning (learning rate, dropout, hidden dimensions); feature ablation studies],
-),
+    [Experimental],
+    [Organized investigation with control groups, designed to test hypotheses with independent and dependent variables.],
+    [Hyperparameter tuning (learning rate, dropout, hidden dimensions); feature ablation studies],
+  ),
+  caption: [Investigative Techniques],
+) <tab:investigative-techniques>
 #v(-5mm)
 == Proposed Solution
 NeuroShield proposes the following architecture to integrate signal acquisition, machine learning inference and mobile health delivery.
@@ -441,17 +542,37 @@ All models output continuous risk scores (0-1) via a sigmoid activation function
 The React Native + Expo mobile app makes use of BLE device discovery to find and connect to the ESP32, it integrates with a Hono.js based backend to implement OTP-based authentication, role-based navigation and result visualization. All backend logs, metrics and traces are recorded on a Grafana dashboard for easy observability and monitoring.
 
 == Work Breakdown Structure
-#table(columns: (
-    2fr,
-    1fr,
-    1fr,
-  ))[*Task*][*Duration*][*Member(s) Involved*][Hardware procurement and setup][1 week][Himanshu][ESP32 firmware (band-pass filtering, BLE pairing)][2 weeks][Nitish, Bir][ML pipeline (Feature extraction, Models)][2 weeks][Bir, Tavish][Mobile App (Auth, BLE, UI)][2 weeks][Himanshu, Mouli][Backend (API, Database, OTP)][1 week][Himanshu, Bir][Bluetooth HFP bridge][1 week][Nitish][Integration Testing][Ongoing][All]
+#figure(
+  table(
+    columns: (2fr, 1fr, 1fr),
+    [*Task*], [*Duration*], [*Member(s) Involved*],
+    [Hardware procurement and setup], [1 week], [Himanshu],
+    [ESP32 firmware (band-pass filtering, BLE pairing)], [2 weeks], [Nitish, Bir],
+    [ML pipeline (Feature extraction, Models)], [2 weeks], [Bir, Tavish],
+    [Mobile App (Auth, BLE, UI)], [2 weeks], [Himanshu, Mouli],
+    [Backend (API, Database, OTP)], [1 week], [Himanshu, Bir],
+    [Bluetooth HFP bridge], [1 week], [Nitish],
+    [Integration Testing], [Ongoing], [All],
+  ),
+  caption: [Work Breakdown Structure],
+) <tab:wbs>
 
 == Tools and Technology
-#table(columns: (
-    1fr,
-    2fr,
-  ))[*Feature*][*Technology*][Microcontroller][ESP32][EEG data procurement][BioAmp EXG Pill][ML Framework][PyTorch][Mobile App][React Native, Expo][Backend][Bun + Hono][Database][SQLite][Voice AI][Sarvam AI][Observability][OpenTelemetry, Grafana]
+#figure(
+  table(
+    columns: (1fr, 2fr),
+    [*Feature*], [*Technology*],
+    [Microcontroller], [ESP32],
+    [EEG data procurement], [BioAmp EXG Pill],
+    [ML Framework], [PyTorch],
+    [Mobile App], [React Native, Expo],
+    [Backend], [Bun + Hono],
+    [Database], [SQLite],
+    [Voice AI], [Sarvam AI],
+    [Observability], [OpenTelemetry, Grafana],
+  ),
+  caption: [Tools and Technology],
+) <tab:tools-tech>
 
 #pagebreak()
 
@@ -662,10 +783,19 @@ The NeuroShield system shows that we can actually build an affordable system to 
 == Work Accomplished
 The following objectives approved during the Proposal Evaluation have been accomplished.
 
-#table(columns: (
-    2fr,
-    1fr,
-  ))[*Objective*][*Status*][Portable single-channel EEG acquisition hardware (ESP32 + BioAmp EXG Pill)][Done][Real-time signal processing with band-pass filtering and feature extraction][Done][Multi Output Deep Learning Model(s)][Done][Cross-platform mobile app with BLE, auth and result visualization][Done][Bluetooth HFP voice bridge with Multi-language support][Done][RESTful backend with OTP auth and OTel][Done]
+#figure(
+  table(
+    columns: (2fr, 1fr),
+    [*Objective*], [*Status*],
+    [Portable single-channel EEG acquisition hardware (ESP32 + BioAmp EXG Pill)], [Done],
+    [Real-time signal processing with band-pass filtering and feature extraction], [Done],
+    [Multi Output Deep Learning Model(s)], [Done],
+    [Cross-platform mobile app with BLE, auth and result visualization], [Done],
+    [Bluetooth HFP voice bridge with Multi-language support], [Done],
+    [RESTful backend with OTP auth and OTel], [Done],
+  ),
+  caption: [Work Accomplished],
+) <tab:work-accomplished>
 
 == Conclusions
 
@@ -688,13 +818,16 @@ The following objectives approved during the Proposal Evaluation have been accom
 - Screening done at home gives privacy and is easier, for the user.
 
 == Future Work Plan
-#table(
-  columns: (2fr, 1fr),
-  table.header([*Future Direction*], [*Timeline*]),
-  [Clinical validation on public EEG datasets (DEED, PhysioNet EEG Dementia, TUH Corpus)], [Ongoing],
-  [On-device quantized inference (TFLite / ONNX) for offline operation], [1-2 weeks],
-  [3D Printed case for hardware], [1 week],
-)
+#figure(
+  table(
+    columns: (2fr, 1fr),
+    table.header([*Future Direction*], [*Timeline*]),
+    [Clinical validation on public EEG datasets (DEED, PhysioNet EEG Dementia, TUH Corpus)], [Ongoing],
+    [On-device quantized inference (TFLite / ONNX) for offline operation], [1-2 weeks],
+    [3D Printed case for hardware], [1 week],
+  ),
+  caption: [Future Work Plan],
+) <tab:future-work>
 
 
 #pagebreak()
@@ -703,12 +836,6 @@ The following objectives approved during the Proposal Evaluation have been accom
 // APPENDIX A: REFERENCES
 // ════════════════════════════════════════════════════════════════════════════
 
-= References
-
-#pagebreak()
-
-// ════════════════════════════════════════════════════════════════════════════
-// APPENDIX B: PLAGIARISM REPORT
-// ════════════════════════════════════════════════════════════════════════════
-
-= Plagiarism Report
+#bibliography("refs.bib", style: "ieee", title: [References])
+// #pagebreak()
+// = Plagiarism Report
