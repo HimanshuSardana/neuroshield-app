@@ -1,0 +1,6 @@
+siteTitle: "NeuroShield — AI-Powered Neurological Screening"
+authorName: "NeuroShield"
+authorRole: "Early Detection. Better Outcomes."
+authorBio: "Non-invasive, real-time screening of Schizophrenia and Alzheimer's Disease using EEG signals. Portable ESP32 hardware, Conv1D-LSTM AI, and a mobile-first clinical workflow."
+defaultTheme: "showcase"
+siteUrl: "https://neuroshield.io"
