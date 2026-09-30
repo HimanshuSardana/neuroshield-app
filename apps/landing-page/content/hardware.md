@@ -10,7 +10,7 @@ Clinical-grade signals from a pocketable bill of materials.
 
 - **MCU:** ESP32 with Bluetooth Low Energy streaming
 - **Analog front-end:** BioAmp EXG Pill (single-channel biopotential)
-- **Electrodes:** dry, no-gel — under 2 minutes to place
+- **Electrodes:** dry, no-gel, placed in under 2 minutes
 - **Sampling:** 256 Hz, continuous streaming to the mobile app
 
 ## Firmware
