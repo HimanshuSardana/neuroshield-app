@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<meta name="description" content="NeuroShield — non-invasive, real-time screening of Schizophrenia and Alzheimer's Disease using EEG signals. Portable, affordable, clinically validated." />
+<meta name="description" content="NeuroShield: non-invasive, real-time screening of Schizophrenia and Alzheimer's Disease using EEG signals. Portable, affordable, clinically validated." />
 <title>{{ .SiteTitle }}</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
 <link href="https://cdn.jsdelivr.net/npm/@fontsource/iosevka@latest/400.css" rel="stylesheet" />
@@ -116,7 +116,7 @@ html.js .rv.in{opacity:1;transform:none}
 <div class="wrap">
 <h1 class="tagline-title rise rise-1">Early detection for the brain.</h1>
 
-<p class="lede rise rise-2">NeuroShield is non-invasive, real-time screening of Schizophrenia and Alzheimer&rsquo;s Disease from EEG signals. A pocketable ESP32 + BioAmp headset, a Conv1D-LSTM model at <code>94.2%</code> accuracy, and a mobile-first clinical workflow — screening in minutes, not weeks.</p>
+<p class="lede rise rise-2">NeuroShield is non-invasive, real-time screening of Schizophrenia and Alzheimer&rsquo;s Disease from EEG signals. A pocketable ESP32 + BioAmp headset, a Conv1D-LSTM model at <code>94.2%</code> accuracy, and a mobile-first clinical workflow. Screening in minutes, not weeks.</p>
 
 <div class="btn-row rise rise-3">
 <a class="btn btn-solid" href="mailto:hello@neuroshield.io">Request access</a>
@@ -127,9 +127,9 @@ html.js .rv.in{opacity:1;transform:none}
 <ul class="feat-list">
 <li><b>Multi-output analysis</b>: simultaneous Schizophrenia + Alzheimer&rsquo;s risk scores (0–1) from a single 30 s EEG window via a shared CNN-LSTM</li>
 <li><b>Clinical biomarkers</b>: delta / theta / alpha / beta / gamma band powers, spectral entropy, Hjorth parameters, peak alpha frequency</li>
-<li><b>Portable hardware</b>: ESP32 + BioAmp EXG Pill, dry electrodes, 256 Hz sampling, BLE streaming — set up in under 2 minutes</li>
-<li><b>Mobile-first workflow</b>: React Native app in <code>apps/mobile/</code> — BLE pairing, voice-assisted recording, patient / caregiver / clinician roles</li>
-<li><b>Real-time processing</b>: continuous streaming with instant risk scoring — full report in under 3 minutes</li>
+<li><b>Portable hardware</b>: ESP32 + BioAmp EXG Pill, dry electrodes, 256 Hz sampling, BLE streaming, and setup in under 2 minutes</li>
+<li><b>Mobile-first workflow</b>: React Native app in <code>apps/mobile/</code> with BLE pairing, voice-assisted recording, and patient / caregiver / clinician roles</li>
+<li><b>Real-time processing</b>: continuous streaming with instant risk scoring, with full reports in under 3 minutes</li>
 <li><b>Privacy-first architecture</b>: on-device processing with end-to-end encryption; data never leaves the device unless you allow it</li>
 <li><b>Full-stack &amp; open</b>: backend in <code>apps/backend/</code>, web in <code>apps/web/</code>, firmware in <code>firmware/</code>, training in <code>ml/</code></li>
 </ul>
@@ -137,15 +137,15 @@ html.js .rv.in{opacity:1;transform:none}
 <div class="sec-label" id="how">How it works</div>
 <p class="lede" style="margin-bottom:1rem">Three steps from headset to risk score.</p>
 <ul class="feat-list">
-<li><b>Connect</b>: pair the ESP32 + BioAmp over BLE. Dry electrodes, no gel — place and go.</li>
+<li><b>Connect</b>: pair the ESP32 + BioAmp over BLE. Dry electrodes, no gel. Place and go.</li>
 <li><b>Record</b>: single-channel EEG at 256 Hz with live signal-quality feedback until ~30 s of clean trace.</li>
-<li><b>Read the scores</b>: the Conv1D-LSTM + attention network returns two calibrated 0–1 risks — <code>schizophrenia 0.12 · alzheimer&rsquo;s 0.08</code> in the example above.</li>
+<li><b>Read the scores</b>: the Conv1D-LSTM + attention network returns two calibrated 0–1 risks: <code>schizophrenia 0.12 · alzheimer&rsquo;s 0.08</code> in the example above.</li>
 </ul>
 
 <div class="sec-label" id="docs">Docs</div>
 <ul class="feat-list">
 {{ range .Posts }}
-<li data-cmd-item data-title="{{ .Title }}" data-tags="{{ range .Tags }}{{ . }} {{ end }}" data-href="{{ .Slug }}/"><b>{{ .Title }}</b>{{ range .Tags }} · {{ . }}{{ end }} — <a href="{{ .Slug }}/">read</a></li>
+<li data-cmd-item data-title="{{ .Title }}" data-tags="{{ range .Tags }}{{ . }} {{ end }}" data-href="{{ .Slug }}/"><b>{{ .Title }}</b>{{ range .Tags }} · {{ . }}{{ end }}: <a href="{{ .Slug }}/">read</a></li>
 {{ end }}
 </ul>
 
@@ -167,11 +167,11 @@ html.js .rv.in{opacity:1;transform:none}
 
 <div class="sec-label" id="faq">FAQ</div>
 <div class="faq">
-<div class="qa"><p class="q">What conditions can NeuroShield detect?</p><p>Schizophrenia and Alzheimer&rsquo;s Disease — simultaneous 0–1 risk scores from one recording via a multi-output network.</p></div>
+<div class="qa"><p class="q">What conditions can NeuroShield detect?</p><p>Schizophrenia and Alzheimer&rsquo;s Disease: simultaneous 0–1 risk scores from one recording via a multi-output network.</p></div>
 <div class="qa"><p class="q">How accurate is the AI analysis?</p><p><code>94.2%</code> on validated sets (PhysioNet MMI, TUH, DEED, ADNI, COBRA) with a shared Conv1D-LSTM + attention trunk.</p></div>
-<div class="qa"><p class="q">Is the hardware difficult to set up?</p><p>No — dry electrodes, no gel, BLE pairing. Under 2 minutes from box to recording.</p></div>
+<div class="qa"><p class="q">Is the hardware difficult to set up?</p><p>No. Dry electrodes, no gel, BLE pairing. Under 2 minutes from box to recording.</p></div>
 <div class="qa"><p class="q">Is patient data secure?</p><p>On-device processing, end-to-end encryption, explicit consent before anything leaves the device.</p></div>
-<div class="qa"><p class="q">Can this work in resource-limited settings?</p><p>That&rsquo;s the point — low-cost portable hardware + AI analysis delivers specialist-level screening with no neurologist on-site.</p></div>
+<div class="qa"><p class="q">Can this work in resource-limited settings?</p><p>That&rsquo;s the point: low-cost portable hardware + AI analysis delivers specialist-level screening with no neurologist on-site.</p></div>
 </div>
 
 <footer class="site">

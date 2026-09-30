@@ -8,7 +8,7 @@ What runs under the hood when NeuroShield scores an EEG window.
 
 ## Input
 
-`(Batch, 1, 7500)` — roughly 30 seconds of single-channel EEG sampled at
+`(Batch, 1, 7500)`: roughly 30 seconds of single-channel EEG sampled at
 256 Hz.
 
 ## Conv1D feature trunk

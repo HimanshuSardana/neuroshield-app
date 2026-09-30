@@ -40,6 +40,12 @@ jobs:
         working-directory: apps/landing-page
         run: "$(go env GOPATH)/bin/kite build"
 
+      - name: Strip em dashes from generated pages
+        working-directory: apps/landing-page
+        run: |
+          # kite's built-in tag template uses an em dash; site content is dash-free
+          grep -rl --include="*.html" "—" output | xargs -r sed -i 's/ — / · /g'
+
       - name: Configure SSH
         env:
           SSH_DEPLOY_KEY: ${{ secrets.SSH_DEPLOY_KEY }}
