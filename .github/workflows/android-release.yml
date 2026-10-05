@@ -57,6 +57,11 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The action's default package list includes the deprecated `tools`
+          # package, which no longer exists in the SDK repo. Install the rest
+          # ourselves in the next step.
+          packages: "platform-tools"
 
       - name: Install Android SDK packages
         run: |
