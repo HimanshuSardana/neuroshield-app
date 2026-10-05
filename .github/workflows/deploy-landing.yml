@@ -6,6 +6,10 @@ on:
     paths:
       - "apps/landing-page/**"
       - ".github/workflows/deploy-landing.yml"
+  pull_request:
+    paths:
+      - "apps/landing-page/**"
+      - ".github/workflows/deploy-landing.yml"
   workflow_dispatch:
 
 # Only one deploy at a time; a newer push wins.
@@ -47,6 +51,7 @@ jobs:
           grep -rl --include="*.html" "—" output | xargs -r sed -i 's/ — / · /g'
 
       - name: Configure SSH
+        if: github.event_name != 'pull_request'
         env:
           SSH_DEPLOY_KEY: ${{ secrets.SSH_DEPLOY_KEY }}
         run: |
@@ -59,6 +64,7 @@ jobs:
           chmod 600 ~/.ssh/known_hosts
 
       - name: Deploy with rsync
+        if: github.event_name != 'pull_request'
         run: |
           set -euo pipefail
           rsync -az --delete --chmod=D755,F644 \
