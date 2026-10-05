@@ -6,6 +6,10 @@ on:
     paths:
       - "apps/landing-page/**"
       - ".github/workflows/deploy-landing.yml"
+  pull_request:
+    paths:
+      - "apps/landing-page/**"
+      - ".github/workflows/deploy-landing.yml"
   workflow_dispatch:
 
 # Only one deploy at a time; a newer push wins.
@@ -26,12 +30,14 @@ jobs:
       DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: "1.25"
+          # kite is installed via `go install`; there is no go.mod to cache.
+          cache: false
 
       - name: Install kite
         run: go install github.com/HimanshuSardana/kite@latest
@@ -47,6 +53,7 @@ jobs:
           grep -rl --include="*.html" "—" output | xargs -r sed -i 's/ — / · /g'
 
       - name: Configure SSH
+        if: github.event_name != 'pull_request'
         env:
           SSH_DEPLOY_KEY: ${{ secrets.SSH_DEPLOY_KEY }}
         run: |
@@ -59,6 +66,7 @@ jobs:
           chmod 600 ~/.ssh/known_hosts
 
       - name: Deploy with rsync
+        if: github.event_name != 'pull_request'
         run: |
           set -euo pipefail
           rsync -az --delete --chmod=D755,F644 \
