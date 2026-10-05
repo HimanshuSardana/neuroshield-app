@@ -36,6 +36,8 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: "1.25"
+          # kite is installed via `go install`; there is no go.mod to cache.
+          cache: false
 
       - name: Install kite
         run: go install github.com/HimanshuSardana/kite@latest
