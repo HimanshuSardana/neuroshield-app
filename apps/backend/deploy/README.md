@@ -1,19 +1,21 @@
 # Backend deployment
 
-The API runs as a [Bun](https://bun.sh) service behind Caddy at
-**https://api.neuroshield.in**, and is redeployed automatically by
-`.github/workflows/deploy-backend.yml`.
+The API runs as a [Bun](https://bun.sh) service, as your existing VPS user
+(`himanshu`), behind Caddy at **https://api.neuroshield.in**. It is redeployed
+automatically by `.github/workflows/deploy-backend.yml`.
 
 ```
-GitHub Actions ──rsync──▶ /srv/neuroshield-api ──systemd──▶ bun run src/index.ts (:3001)
-                                    │
-                              Caddy :443 ──▶ 127.0.0.1:3001
+GitHub Actions ──rsync──▶ /srv/neuroshield-api ──systemd (himanshu)──▶ bun run src/index.ts (:3001)
+                                          │
+                                    Caddy :443 ──▶ 127.0.0.1:3001
 ```
+
+Bun is the package manager **and** the runtime. No Node.js is required.
 
 ## Server layout
 
 ```
-/srv/neuroshield-api/
+/srv/neuroshield-api/          # owned by himanshu
 ├── package.json          # workspace root (from repo)
 ├── bun.lock
 ├── node_modules/         # installed on the server
@@ -30,62 +32,62 @@ never wipe the database or secrets.
 
 ## One-time VPS setup
 
-Assumes Debian/Ubuntu, Caddy already installed, and `api.neuroshield.in`'s
-A/AAAA record pointing at the VPS.
+Assumes Debian/Ubuntu, Caddy already installed, `himanshu` can `sudo`, and an
+A/AAAA record for `api.neuroshield.in` points at the VPS.
 
-**1. Install Bun system-wide**
+**1. Install Bun system-wide** (`himanshu` needs write access to `/usr/local`):
 
 ```sh
-BUN_INSTALL=/usr/local bash -c 'curl -fsSL https://bun.sh/install | bash'
+sudo BUN_INSTALL=/usr/local bash -c 'curl -fsSL https://bun.sh/install | bash'
 /usr/local/bin/bun --version
 ```
 
-**2. Create the service user and deploy directory**
+This puts the binary at `/usr/local/bin/bun`, which works with
+`ProtectHome=true` in the systemd unit (Bun is not read from `/home`).
+
+**2. Create the deploy directory, owned by `himanshu`:**
 
 ```sh
-sudo useradd --system --create-home --shell /usr/sbin/nologin neuroshield
-sudo mkdir -p /srv/neuroshield-api
-sudo chown -R neuroshield:neuroshield /srv/neuroshield-api
+sudo mkdir -p /srv/neuroshield-api/apps/backend
+sudo chown -R himanshu:himanshu /srv/neuroshield-api
 ```
 
-**3. Create the secrets file** (owned by the service user, mode 600)
+**3. Create the secrets file** (mode 600, owned by `himanshu`):
 
 ```sh
-cat | sudo tee /srv/neuroshield-api/apps/backend/.env.local >/dev/null <<'EOF'
+cat > /srv/neuroshield-api/apps/backend/.env.local <<'EOF'
 JWT_SECRET=change-me-to-a-long-random-string
 GEMINI_API_KEY=
 SARVAM_API_KEY=
 BT_HFP_URL=http://localhost:8000
 ZIPKIN_ENDPOINT=http://localhost:9411
 EOF
+chmod 600 /srv/neuroshield-api/apps/backend/.env.local
 ```
 
-Create the parent dirs first if the workflow has not run yet:
+> The app reads `apps/backend/.env.local` relative to its working directory and
+> only sets variables that are not already defined.
+
+**4. Install and enable the systemd unit** (do not start yet — there is no code
+on disk until the first deploy):
 
 ```sh
-sudo mkdir -p /srv/neuroshield-api/apps/backend
-sudo chown -R neuroshield:neuroshield /srv/neuroshield-api
-```
-
-> `apps/backend/.env.local` is read by the app relative to its working
-> directory. Only variables that are not already set are applied.
-
-**4. Install the systemd unit**
-
-```sh
-sudo cp apps/backend/deploy/neuroshield-api.service /etc/systemd/system/
+sudo cp apps/backend/deploy/neuroshield-api.service /etc/systemd/system/   # or write it inline, see below
 sudo systemctl daemon-reload
-sudo systemctl enable --now neuroshield-api
+sudo systemctl enable neuroshield-api
 ```
 
-Adjust `ExecStart=` in the unit if Bun lives elsewhere than `/usr/local/bin/bun`.
+Adjust `ExecStart=` if Bun lives elsewhere than `/usr/local/bin/bun`.
 
-**5. Allow the deploy user to restart the service** (skip if `SSH_USER` is root)
+**5. Allow the deploy to restart the service.**
+
+The deploy job runs `sudo -n systemctl restart neuroshield-api`. If `himanshu`
+already has passwordless sudo, nothing to do. Otherwise add a scoped rule:
 
 ```sh
-echo 'neuroshield ALL=(root) NOPASSWD: /usr/bin/systemctl restart neuroshield-api, /usr/bin/systemctl is-active neuroshield-api' \
-  | sudo tee /etc/sudoers.d/neuroshield
-sudo chmod 440 /etc/sudoers.d/neuroshield
+echo 'himanshu ALL=(root) NOPASSWD: /usr/bin/systemctl restart neuroshield-api, /usr/bin/systemctl is-active neuroshield-api' \
+  | sudo tee /etc/sudoers.d/neuroshield-api
+sudo chmod 440 /etc/sudoers.d/neuroshield-api
 ```
 
 **6. Add the Caddy block**
@@ -111,6 +113,15 @@ api.neuroshield.in {
 
 ```sh
 sudo systemctl reload caddy
+```
+
+`/health` will answer only after the first deploy (step 7).
+
+**7. Trigger the first deploy** — push to `main`, or run the **Deploy backend**
+workflow manually. Then verify:
+
+```sh
+systemctl status neuroshield-api
 curl -fsS https://api.neuroshield.in/health   # {"status":"ok"}
 ```
 
@@ -118,12 +129,12 @@ curl -fsS https://api.neuroshield.in/health   # {"status":"ok"}
 
 The deploy job reuses the landing-page secrets and adds one:
 
-| Secret | Purpose |
+| Secret | Value |
 |---|---|
 | `SSH_HOST` | VPS hostname / IP |
-| `SSH_USER` | SSH user (must be `neuroshield`, or root, or have the sudoers rule) |
+| `SSH_USER` | `himanshu` |
 | `SSH_PORT` | SSH port (defaults to 22) |
-| `SSH_DEPLOY_KEY` | Private key for the deploy user |
+| `SSH_DEPLOY_KEY` | Private key for `himanshu` |
 | `BACKEND_DEPLOY_PATH` | `/srv/neuroshield-api` |
 
 ## Deploying
@@ -139,6 +150,15 @@ or run the **Deploy backend** workflow manually. The job:
 
 Database migrations run automatically on every startup via
 `src/db/migrate.ts`, so no separate migration step is needed.
+
+## Why a separate user is not used
+
+The service runs as the existing `himanshu` account to keep setup simple. The
+systemd hardening (`NoNewPrivileges`, `ProtectSystem=full`, `ProtectHome`,
+`PrivateTmp`) still applies, but a compromise of the API would run with access
+to `himanshu`'s files. If you later want stricter isolation, create a dedicated
+`neuroshield` user, `chown` the deploy directory to it, and set `User=`/`Group=`
+in the unit.
 
 ## Operations
 
