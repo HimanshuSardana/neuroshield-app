@@ -108,7 +108,7 @@ jobs:
             SUDO="sudo -n"
           fi
           $SUDO systemctl restart neuroshield-api
-          $SUDO systemctl is-active --quiet neuroshield-api
+          $SUDO systemctl is-active neuroshield-api
           REMOTE
 
       - name: Smoke test
