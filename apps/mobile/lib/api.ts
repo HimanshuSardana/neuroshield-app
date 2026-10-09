@@ -1,4 +1,4 @@
-const API_BASE = "https://demo.himanshu.co";
+import { API_BASE } from "./config";
 
 // Auth token is injected by AuthContext so every request is authorized.
 let AUTH_TOKEN: string | null = null;

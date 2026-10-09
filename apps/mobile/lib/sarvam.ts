@@ -1,6 +1,5 @@
 import { readAsStringAsync, writeAsStringAsync, EncodingType, cacheDirectory } from "expo-file-system/legacy";
-
-const API_BASE = "https://demo.himanshu.co";
+import { API_BASE } from "./config";
 
 // ── Language Codes ───────────────────────────────────────
 
