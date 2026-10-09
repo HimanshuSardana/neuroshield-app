@@ -1,0 +1,22 @@
+{
+  "task": "SZ-ksz",
+  "model": "EEGNet",
+  "source": "ksz",
+  "classes": [
+    "Healthy",
+    "Schizophrenia"
+  ],
+  "n_classes": 2,
+  "n_samples": 1280,
+  "target_fs": 256,
+  "window_sec": 5.0,
+  "input": "raw_1ch_zscored",
+  "input_shape": [
+    1,
+    1,
+    1280
+  ],
+  "subj_ba": 0.7771428568706938,
+  "subj_auc": 0.7733333333333333,
+  "baseline_subj": 0.625
+}
