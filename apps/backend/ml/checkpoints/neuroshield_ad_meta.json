@@ -1,0 +1,22 @@
+{
+  "task": "AD-ds45",
+  "model": "CNNBiLSTM",
+  "source": "ds45",
+  "classes": [
+    "Healthy",
+    "Alzheimer's"
+  ],
+  "n_classes": 2,
+  "n_samples": 1280,
+  "target_fs": 256,
+  "window_sec": 5.0,
+  "input": "raw_1ch_zscored",
+  "input_shape": [
+    1,
+    1,
+    1280
+  ],
+  "subj_ba": 0.76749999987138,
+  "subj_auc": 0.8622619047619047,
+  "baseline_subj": 0.5538461538461539
+}
