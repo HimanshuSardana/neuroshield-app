@@ -1,0 +1,30 @@
+[Unit]
+Description=NeuroShield API (Bun + Hono backend)
+Documentation=https://github.com/HimanshuSardana/neuroshield-app
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=himanshu
+Group=himanshu
+WorkingDirectory=/srv/neuroshield-api/apps/backend
+Environment=NODE_ENV=production
+# The app loads apps/backend/.env.local itself, relative to WorkingDirectory.
+ExecStart=/usr/local/bin/bun run src/index.ts
+Restart=always
+RestartSec=3
+# Give the ONNX model a moment to load before considering startup failed.
+TimeoutStartSec=60
+
+# ── Hardening ────────────────────────────────────────────
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

@@ -9,6 +9,7 @@ import voiceRoutes from "./routes/voice";
 import callsRoutes from "./routes/calls";
 import careRoutes from "./routes/care";
 import inferenceRoutes from "./routes/inference";
+import { runMigrations } from "./db/migrate";
 import { initTelemetry, shutdownTelemetry } from "./otel";
 
 // Load .env.local
@@ -28,6 +29,9 @@ if (await envFile.exists()) {
 
 // Initialize OpenTelemetry
 initTelemetry();
+
+// Apply pending DB migrations (idempotent)
+runMigrations();
 
 process.on("SIGTERM", async () => {
   await shutdownTelemetry();
@@ -70,13 +74,16 @@ app.get("/swagger", swaggerUI({ url: "/openapi.json" }));
 app.route("/", authRoutes);
 app.route("/", voiceRoutes);
 app.route("/", callsRoutes);
-app.route("/", careRoutes);
 app.route("/", inferenceRoutes);
 
 // Health check
 app.get("/health", (c) => {
   return c.json({ status: "ok" });
 });
+
+// careRoutes registers a catch-all `requireAuth` middleware, so it must be
+// mounted after the public routes or it will intercept them.
+app.route("/", careRoutes);
 
 // ── 404 fallback ─────────────────────────────────────────
 

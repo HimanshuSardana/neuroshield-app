@@ -1,0 +1,127 @@
+name: Deploy backend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/backend/**"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/deploy-backend.yml"
+  pull_request:
+    paths:
+      - "apps/backend/**"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/deploy-backend.yml"
+  workflow_dispatch:
+
+# Never deploy two revisions at once, and never cancel a deploy midway.
+concurrency:
+  group: deploy-neuroshield-backend
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Runs on PRs and pushes. No secrets required.
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install backend dependencies
+        run: bun install --frozen-lockfile --filter @capstone/backend
+
+      - name: Run tests
+        run: bun run --filter @capstone/backend test
+
+  # Only deploys on push to main or manual dispatch.
+  deploy:
+    needs: verify
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      SSH_PORT: ${{ secrets.SSH_PORT }}
+      DEPLOY_PATH: ${{ secrets.BACKEND_DEPLOY_PATH }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Stage deploy bundle
+        run: |
+          set -euo pipefail
+          rm -rf _deploy
+          mkdir -p _deploy/apps
+          cp package.json bun.lock _deploy/
+          rsync -a --delete \
+            --exclude node_modules \
+            --exclude dist \
+            --exclude 'capstone.db' \
+            --exclude 'capstone.db-*' \
+            --exclude '.env.local' \
+            apps/backend/ _deploy/apps/backend/
+
+      - name: Configure SSH
+        env:
+          SSH_DEPLOY_KEY: ${{ secrets.SSH_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_DEPLOY_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "${SSH_PORT:-22}" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Upload backend
+        run: |
+          set -euo pipefail
+          rsync -az --delete --chmod=D755,F644 \
+            --exclude node_modules \
+            --exclude 'capstone.db' \
+            --exclude 'capstone.db-*' \
+            --exclude '.env.local' \
+            -e "ssh -i ~/.ssh/deploy_key -p ${SSH_PORT:-22} -o IdentitiesOnly=yes" \
+            _deploy/ "${SSH_USER}@${SSH_HOST}:${DEPLOY_PATH}/"
+
+      - name: Install deps and restart service
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/deploy_key -p "${SSH_PORT:-22}" -o IdentitiesOnly=yes \
+            "${SSH_USER}@${SSH_HOST}" "DEPLOY_PATH='${DEPLOY_PATH}' bash -s" <<'REMOTE'
+          set -euo pipefail
+          cd "$DEPLOY_PATH"
+          bun install --frozen-lockfile --filter @capstone/backend --production
+          if [ "$(id -u)" -eq 0 ]; then
+            SUDO=""
+          else
+            SUDO="sudo -n"
+          fi
+          $SUDO systemctl restart neuroshield-api
+          $SUDO systemctl is-active neuroshield-api
+          REMOTE
+
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 10); do
+            if curl -fsS https://api.neuroshield.in/health; then
+              echo
+              echo "Backend is healthy."
+              exit 0
+            fi
+            echo "waiting for backend... ($i/10)"
+            sleep 5
+          done
+          echo "Backend did not become healthy in time." >&2
+          exit 1
