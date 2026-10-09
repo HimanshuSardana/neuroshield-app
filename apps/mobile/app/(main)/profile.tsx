@@ -10,8 +10,8 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { CustomBottomSheet } from "../../components/CustomBottomSheet";
 import QRCode from "react-native-qrcode-svg";
 import { getMe } from "../../lib/api";
+import { API_BASE } from "../../lib/config";
 
-const API_BASE = "https://demo.himanshu.co";
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
   const { language, setLanguage } = useLanguage();
