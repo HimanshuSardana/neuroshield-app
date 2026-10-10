@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Alert,
   Dimensions,
+  Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
@@ -23,6 +24,9 @@ import { useAuth } from "../../../context/AuthContext";
 import { recordTest, inferenceEEG, InferenceResult } from "../../../lib/api";
 
 const SESSION_DURATION = 30; // seconds
+const SAMPLE_RATE = 256;
+const TARGET_SAMPLES = SAMPLE_RATE * SESSION_DURATION; // 7680
+const MIN_SAMPLES = 1280 * 2; // backend needs >=2 valid 5 s windows
 const MAX_POINTS = 768; // 256 Hz × 3 seconds visible
 const SCREEN_WIDTH = Dimensions.get("window").width;
 
@@ -35,7 +39,10 @@ export default function SessionScreen() {
   const [sessionState, setSessionState] = useState<SessionState>("idle");
   const [timeLeft, setTimeLeft] = useState(SESSION_DURATION);
   const [dataPoints, setDataPoints] = useState<number[]>([]);
+  const [sampleCount, setSampleCount] = useState(0);
+  const [notifyCount, setNotifyCount] = useState(0);
   const [inferenceResult, setInferenceResult] = useState<InferenceResult | null>(null);
+  const [inferenceError, setInferenceError] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
 
   const connectedDevice = useRef<Device | null>(null);
@@ -102,6 +109,22 @@ export default function SessionScreen() {
       });
 
       const connected = await device.connect();
+      // Critical: firmware sends 64 float32 (256 bytes) per notify. With the
+      // default 23-byte MTU Android truncates to 20 bytes (5 samples), so a
+      // 30 s session yields ~600 samples instead of 7680. Request a large
+      // MTU + high-priority connection before subscribing.
+      try {
+        if (Platform.OS === "android") {
+          await connected.requestMTU(512);
+        }
+      } catch (e) {
+        console.warn("MTU request failed, throughput will be low:", e);
+      }
+      try {
+        await connected.requestConnectionPriority(1);
+      } catch (e) {
+        console.warn("Connection priority request failed:", e);
+      }
       await connected.discoverAllServicesAndCharacteristics();
       connectedDevice.current = connected;
 
@@ -126,10 +149,15 @@ export default function SessionScreen() {
       characteristicRef.current.monitor((error, char) => {
         if (error || !char?.value) return;
 
-        const samples = decodeSamples(char.value);
+        const { samples, truncated } = decodeSamples(char.value);
+        if (truncated) {
+          console.warn("Truncated BLE payload (MTU too small?) — check MTU negotiation");
+        }
         if (samples.length === 0) return;
 
         dataRef.current.push(...samples);
+        setNotifyCount((n) => n + 1);
+        setSampleCount(dataRef.current.length);
         // Keep ALL samples for inference; only show the latest window for display.
         setDataPoints(dataRef.current.length > MAX_POINTS
           ? dataRef.current.slice(-MAX_POINTS)
@@ -149,6 +177,10 @@ export default function SessionScreen() {
     setTimeLeft(SESSION_DURATION);
     dataRef.current = [];
     setDataPoints([]);
+    setSampleCount(0);
+    setNotifyCount(0);
+    setInferenceResult(null);
+    setInferenceError(null);
 
     // Record this test so the linked caregiver can see the last test date.
     if (user?.role === "patient") {
@@ -175,12 +207,16 @@ export default function SessionScreen() {
   };
 
   // Decode a base64 notification payload into little-endian float32 EEG
-  // samples. The firmware batches 64 samples per notification.
-  const decodeSamples = (base64: string): number[] => {
+  // samples. The firmware batches 64 samples (256 bytes) per notification.
+  // Returns trailing-partial-byte info so MTU truncation is visible: a full
+  // batch decodes to 64 samples; 5 samples means the link is stuck at MTU 23.
+  const decodeSamples = (base64: string): { samples: number[]; truncated: boolean } => {
     const bin = atob(base64);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return Array.from(new Float32Array(bytes.buffer));
+    const usable = bytes.length - (bytes.length % 4);
+    const samples = Array.from(new Float32Array(bytes.buffer.slice(0, usable)));
+    return { samples, truncated: usable !== bytes.length };
   };
 
   const formatTime = (seconds: number) => {
@@ -295,8 +331,13 @@ export default function SessionScreen() {
           <View style={styles.sessionView}>
             <Text style={styles.timer}>{formatTime(timeLeft)}</Text>
             <Text style={styles.sampleCount}>
-              {dataPoints.length} samples • 256 Hz
+              {sampleCount}/{TARGET_SAMPLES} samples • {Math.round((sampleCount / TARGET_SAMPLES) * 100)}% • {notifyCount} notifies
             </Text>
+            {sessionState === "running" && sampleCount < MIN_SAMPLES && SESSION_DURATION - timeLeft >= 10 && (
+              <Text style={{ fontSize: 12, color: "#DC2626", marginTop: 4 }}>
+                Low throughput — if this stays under {MIN_SAMPLES} the link is stuck at MTU 23. Keep the phone close.
+              </Text>
+            )}
           </View>
         )}
 
@@ -337,17 +378,31 @@ export default function SessionScreen() {
                 <>
                   <Text style={styles.finishedTitle}>Session Complete</Text>
                   <Text style={styles.finishedSubtitle}>
-                    {dataRef.current.length} samples collected
+                    {sampleCount}/{TARGET_SAMPLES} samples collected ({notifyCount} notifies)
                   </Text>
+                  {sampleCount < MIN_SAMPLES ? (
+                    <Text style={{ fontSize: 13, color: "#DC2626", textAlign: "center", marginBottom: 12, paddingHorizontal: 16 }}>
+                      Not enough data — need at least {MIN_SAMPLES} samples (10 s). Got {sampleCount}.
+                      {notifyCount > 0 && sampleCount / notifyCount < 20
+                        ? " Each notify delivered ~" + Math.round(sampleCount / Math.max(1, notifyCount)) + " samples instead of 64: the BLE link is stuck at MTU 23. Move the phone closer, re-pair, and record again."
+                        : " Record again with the headset steady."}
+                    </Text>
+                  ) : inferenceError ? (
+                    <Text style={{ fontSize: 13, color: "#DC2626", textAlign: "center", marginBottom: 12, paddingHorizontal: 16 }}>
+                      {inferenceError}
+                    </Text>
+                  ) : null}
                   <View style={{ flexDirection: "row", gap: 12 }}>
                     <Pressable
-                      style={[styles.button, { backgroundColor: "#0D9488", flexDirection: "row", alignItems: "center" }]}
-                      disabled={analyzing}
+                      style={[styles.button, { backgroundColor: sampleCount < MIN_SAMPLES ? "#94A3B8" : "#0D9488", flexDirection: "row", alignItems: "center" }]}
+                      disabled={analyzing || sampleCount < MIN_SAMPLES}
                       onPress={async () => {
                         setAnalyzing(true);
+                        setInferenceError(null);
                         const result = await inferenceEEG(dataRef.current);
                         setAnalyzing(false);
                         if (result.data) setInferenceResult(result.data);
+                        else setInferenceError(result.error || "Analysis failed. Try again.");
                       }}
                     >
                       {analyzing ? (

@@ -31,6 +31,11 @@
 
 // EEG samples are packed as float32 and sent in batches of this size.
 // 64 samples @ 256 Hz ≈ 250 ms per notification.
+// NOTE: 64 float32 = 256 bytes per notify, which needs an MTU >= 259.
+// The mobile app requests MTU 512 after connecting; with the default 23-byte
+// MTU the stack truncates each notify to 20 bytes (5 samples) and a 30 s
+// session yields ~600 samples instead of 7680. Keep batch at 64 and fix MTU
+// on the central side — do NOT shrink the batch to 5.
 #define EEG_BATCH_SIZE 64
 
 BLECharacteristic *eegCharacteristic = nullptr;
@@ -132,7 +137,13 @@ void loop() {
         timer += 1000000 / SAMPLE_RATE;
         float sensor_value = analogRead(INPUT_PIN);
         float signal = EEGFilter(sensor_value);
-        Serial.println(signal);
+        // Throttled log: printing every sample at 256 Hz over a 115200 baud
+        // UART jitters sampling and delays BLE notifies. Log at ~8 Hz.
+        static uint8_t logDiv = 0;
+        if (++logDiv >= 32) {
+            logDiv = 0;
+            Serial.println(signal);
+        }
 
         // Stream over BLE in batches
         eegBatch[eegBatchCount++] = signal;
