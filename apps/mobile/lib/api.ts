@@ -140,10 +140,24 @@ export async function recordTest() {
 }
 
 // POST /inference — run EEG classification on raw samples
+export interface InferenceDetails {
+  n_windows: number;
+  n_valid: number;
+  n_rejected: number;
+  rejected_reasons: string[];
+  mean_p_sz: number;
+  std_p_sz: number;
+  mean_p_ad: number;
+  std_p_ad: number;
+  quality: "good" | "marginal" | "poor";
+  windows: { index: number; p_sz: number; p_ad: number }[];
+}
+
 export interface InferenceResult {
   predictions: { healthy: number; schizophrenia: number; alzheimers: number };
   top_class: string;
   confidence: number;
+  details?: InferenceDetails;
 }
 
 export async function inferenceEEG(samples: number[]) {
