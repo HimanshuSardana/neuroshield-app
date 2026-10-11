@@ -137,10 +137,14 @@ void loop() {
         timer += 1000000 / SAMPLE_RATE;
         float sensor_value = analogRead(INPUT_PIN);
         float signal = EEGFilter(sensor_value);
-        // Throttled log: printing every sample at 256 Hz over a 115200 baud
-        // UART jitters sampling and delays BLE notifies. Log at ~8 Hz.
+        // Decimated log for the USB debug plot: print every 4th sample.
+        // 64 lines/s × ~10 chars ≈ 6 kbaud of the 115200 baud UART — small
+        // enough to not jitter sampling or delay BLE notifies, but fast
+        // enough to show alpha (8-13 Hz needs >26 Hz sampling; the old
+        // every-32nd decimation to ~8 Hz aliased it into invisibility).
+        // The BLE path is unaffected and still streams full 256 Hz.
         static uint8_t logDiv = 0;
-        if (++logDiv >= 32) {
+        if (++logDiv >= 4) {
             logDiv = 0;
             Serial.println(signal);
         }
