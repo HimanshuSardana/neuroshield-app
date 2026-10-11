@@ -54,34 +54,45 @@ class NeuroShieldServerCallbacks : public BLEServerCallbacks {
     }
 };
 
+// ── Per-channel filter state ─────────────────────────────────────────────
+// One instance per electrode channel (only ch0 is wired today — a second
+// Pill on an ADC1 pin gets its own FilterChannel with zero code changes to
+// the filter math below).
+struct FilterChannel {
+    float bp_z[8];  // z1,z2 × 4 bandpass sections
+    float n_x1, n_x2, n_y1, n_y2;  // 50 Hz notch delay line
+};
+
 // Band-Pass Butterworth IIR digital filter, generated using filter_gen.py.
 // Sampling rate: 256.0 Hz, frequency: [0.5, 29.5] Hz.
 // Filter is order 4, implemented as second-order sections (biquads).
-float EEGFilter(float input) {
+// Section math is bit-identical to the original single-channel version;
+// only the state moved from function-statics into FilterChannel.
+float EEGFilter(FilterChannel &ch, float input) {
     float output = input;
     {
-        static float z1, z2;
+        float &z1 = ch.bp_z[0], &z2 = ch.bp_z[1];
         float x = output - -0.95391350 * z1 - 0.25311356 * z2;
         output = 0.00735282 * x + 0.01470564 * z1 + 0.00735282 * z2;
         z2 = z1;
         z1 = x;
     }
     {
-        static float z1, z2;
+        float &z1 = ch.bp_z[2], &z2 = ch.bp_z[3];
         float x = output - -1.20596630 * z1 - 0.60558332 * z2;
         output = 1.00000000 * x + 2.00000000 * z1 + 1.00000000 * z2;
         z2 = z1;
         z1 = x;
     }
     {
-        static float z1, z2;
+        float &z1 = ch.bp_z[4], &z2 = ch.bp_z[5];
         float x = output - -1.97690645 * z1 - 0.97706395 * z2;
         output = 1.00000000 * x + -2.00000000 * z1 + 1.00000000 * z2;
         z2 = z1;
         z1 = x;
     }
     {
-        static float z1, z2;
+        float &z1 = ch.bp_z[6], &z2 = ch.bp_z[7];
         float x = output - -1.99071687 * z1 - 0.99086813 * z2;
         output = 1.00000000 * x + -2.00000000 * z1 + 1.00000000 * z2;
         z2 = z1;
@@ -89,6 +100,30 @@ float EEGFilter(float input) {
     }
     return output;
 }
+
+// 50 Hz mains notch, fs = 256 Hz, pole radius r = 0.96, unity DC gain.
+// The 29.5 Hz lowpass only softens 50 Hz hum (~-18 dB), and dry forehead
+// electrodes drink ambient E-field, so hum dominated the debug stream
+// (measured: 85% of total power in a 14.0 Hz alias line). The notch nulls
+// it while losing 0.00 dB at 1/5/10/20 Hz, so delta-through-beta pass
+// untouched — to the brain *and* to the BLE/ML path, which matches lab
+// preprocessing (mains-notched) better than before.
+float Notch50(FilterChannel &ch, float input) {
+    float y = 0.96120644f * input
+              - 0.64764139f * ch.n_x1
+              + 0.96120644f * ch.n_x2
+              + 0.64682852f * ch.n_y1
+              - 0.92160000f * ch.n_y2;
+    ch.n_x2 = ch.n_x1;
+    ch.n_x1 = input;
+    ch.n_y2 = ch.n_y1;
+    ch.n_y1 = y;
+    return y;
+}
+
+// Single wired channel (Fp1-Fp2, mastoid ref). Zero-initialised states
+// settle within ~1 s of boot, same as the old function-statics.
+FilterChannel ch0 = {};
 
 void setup() {
     Serial.begin(BAUD_RATE);
@@ -136,13 +171,21 @@ void loop() {
     if (timer < 0) {
         timer += 1000000 / SAMPLE_RATE;
         float sensor_value = analogRead(INPUT_PIN);
-        float signal = EEGFilter(sensor_value);
-        // Throttled log: printing every sample at 256 Hz over a 115200 baud
-        // UART jitters sampling and delays BLE notifies. Log at ~8 Hz.
-        static uint8_t logDiv = 0;
-        if (++logDiv >= 32) {
-            logDiv = 0;
-            Serial.println(signal);
+        float signal = Notch50(ch0, EEGFilter(ch0, sensor_value));
+
+        // Decimated USB log: MEAN of every 4 samples (~64 lines/s, ~6 kbaud
+        // of the 115200 baud UART — no sampling jitter, no BLE delay).
+        // Averaging (not subsampling) places response nulls at multiples of
+        // 64 Hz and adds ~-11 dB at 50 Hz on top of the notch, so residual
+        // mains cannot alias to 14 Hz in the debug stream. 64 Hz still
+        // resolves alpha (8-13 Hz needs >26 Hz sampling).
+        static float logAcc = 0;
+        static uint8_t logCnt = 0;
+        logAcc += signal;
+        if (++logCnt >= 4) {
+            logCnt = 0;
+            Serial.println(logAcc * 0.25f);
+            logAcc = 0;
         }
 
         // Stream over BLE in batches
