@@ -32,6 +32,84 @@ const SCREEN_WIDTH = Dimensions.get("window").width;
 
 type SessionState = "idle" | "connecting" | "ready" | "running" | "finished";
 
+// ── Result interpretation ────────────────────────────────────────────────
+// The backend runs two INDEPENDENT binary screens, so there is no measured
+// "P(healthy)" — the old three-way list manufactured "0% healthy" out of
+// a residual whenever both detectors fired. We show two separate meters
+// with qualitative bands instead of false-precision percentages.
+
+type Band = { label: string; color: string };
+
+function bandFor(p: number): Band {
+  if (p < 0.35) return { label: "Low", color: "#0D9488" };
+  if (p < 0.65) return { label: "Borderline", color: "#B45309" };
+  return { label: "Elevated", color: "#C2410C" };
+}
+
+function DetectorMeter({ title, mean, std, nValid }: { title: string; mean: number; std: number; nValid: number }) {
+  const band = bandFor(mean);
+  return (
+    <View style={{ width: "100%", marginBottom: 12 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 4 }}>
+        <Text style={{ fontSize: 13, fontWeight: "600", color: "#262626" }}>{title}</Text>
+        <Text style={{ fontSize: 13, fontWeight: "700", color: band.color }}>{band.label}</Text>
+      </View>
+      <View style={styles.meterTrack}>
+        <View style={[styles.meterFill, { width: `${Math.round(mean * 100)}%`, backgroundColor: band.color }]} />
+        <View style={styles.meterThreshold} />
+      </View>
+      <Text style={{ fontSize: 11, color: "#737373", marginTop: 4 }}>
+        {std >= 0.2
+          ? `Varied across ${nValid} windows (±${Math.round(std * 100)}) — retake for a clearer read`
+          : `Stable across ${nValid} windows (±${Math.round(std * 100)})`}
+      </Text>
+    </View>
+  );
+}
+
+function ResultCard({ result, onRetake, onDone }: { result: InferenceResult; onRetake: () => void; onDone: () => void }) {
+  const d = result.details;
+  const inconclusive = !d || result.top_class === "Uncertain" || d.quality !== "good";
+  const elevated = !inconclusive && result.top_class !== "Healthy";
+
+  const banner = inconclusive
+    ? { bg: "#FEF3C7", fg: "#92400E", title: "Inconclusive", body: "The recording was too noisy or unstable to interpret. Movement, poor contact, or interference can mask the signal — reseat the headset, sit still, and record again." }
+    : elevated
+      ? { bg: "#FFEDD5", fg: "#9A3412", title: `${result.top_class} signal elevated`, body: "This research prototype detected an elevated signal. It is not a diagnosis — discuss it with a clinician if you are concerned." }
+      : { bg: "#CCFBF1", fg: "#0F766E", title: "No elevated signals", body: `Both screens read low across ${d!.n_valid} windows. Screening only — not a diagnosis.` };
+
+  return (
+    <>
+      <Text style={styles.finishedTitle}>Analysis Result</Text>
+      <View style={[styles.verdictBox, { backgroundColor: banner.bg }]}>
+        <Text style={[styles.verdictTitle, { color: banner.fg }]}>{banner.title}</Text>
+        <Text style={[styles.verdictBody, { color: banner.fg }]}>{banner.body}</Text>
+      </View>
+      {d && (
+        <>
+          <DetectorMeter title="Schizophrenia-related signal" mean={d.mean_p_sz} std={d.std_p_sz} nValid={d.n_valid} />
+          <DetectorMeter title="Alzheimer's-related signal" mean={d.mean_p_ad} std={d.std_p_ad} nValid={d.n_valid} />
+          <Text style={{ fontSize: 11, color: "#A3A3A3", marginBottom: 8 }}>
+            {d.n_valid}/{d.n_windows} windows usable • signal quality: {d.quality}
+            {d.rejected_reasons.length > 0 ? ` • flagged: ${d.rejected_reasons.join(", ")}` : ""}
+          </Text>
+        </>
+      )}
+      <Text style={{ fontSize: 11, color: "#A3A3A3", textAlign: "center", marginBottom: 16, paddingHorizontal: 8 }}>
+        Research screening prototype — not a medical diagnosis. Movement, muscle tension, and electrode contact affect readings.
+      </Text>
+      <View style={{ flexDirection: "row", gap: 12 }}>
+        <Pressable style={[styles.button, { backgroundColor: "#0D9488" }]} onPress={onRetake}>
+          <Text style={styles.buttonText}>Retake</Text>
+        </Pressable>
+        <Pressable style={[styles.button, { backgroundColor: "#94A3B8" }]} onPress={onDone}>
+          <Text style={styles.buttonText}>Done</Text>
+        </Pressable>
+      </View>
+    </>
+  );
+}
+
 export default function SessionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
@@ -349,31 +427,11 @@ export default function SessionScreen() {
           {sessionState === "finished" ? (
             <View style={styles.finishedBox}>
               {inferenceResult ? (
-                <>
-                  <Text style={styles.finishedTitle}>Analysis Result</Text>
-                  <Text style={{ fontSize: 16, fontWeight: "700", color: "#0D9488", marginTop: 8 }}>
-                    {inferenceResult.top_class}
-                  </Text>
-                  <Text style={{ fontSize: 13, color: "#737373", marginBottom: 12 }}>
-                    {Math.round(inferenceResult.confidence * 100)}% confidence
-                  </Text>
-                  {Object.entries(inferenceResult.predictions).map(([key, val]) => (
-                    <View key={key} style={{ flexDirection: "row", justifyContent: "space-between", width: "100%", paddingHorizontal: 10, marginBottom: 4 }}>
-                      <Text style={{ fontSize: 13, color: "#525252", textTransform: "capitalize" }}>
-                        {key.replace("alzheimers", "Alzheimer's")}
-                      </Text>
-                      <Text style={{ fontSize: 13, fontWeight: "600", color: "#262626" }}>
-                        {Math.round(val * 100)}%
-                      </Text>
-                    </View>
-                  ))}
-                  <Pressable
-                    style={[styles.button, { marginTop: 16, backgroundColor: "#94A3B8" }]}
-                    onPress={() => { cleanup(); router.back(); }}
-                  >
-                    <Text style={styles.buttonText}>Done</Text>
-                  </Pressable>
-                </>
+                <ResultCard
+                  result={inferenceResult}
+                  onRetake={() => { setInferenceResult(null); setInferenceError(null); setSessionState("ready"); }}
+                  onDone={() => { cleanup(); router.back(); }}
+                />
               ) : (
                 <>
                   <Text style={styles.finishedTitle}>Session Complete</Text>
@@ -513,6 +571,12 @@ const styles = StyleSheet.create({
   actionButtonText: { fontSize: 16, fontWeight: "600", color: "#FFFFFF" },
   finishedBox: { alignItems: "center" },
   finishedTitle: { fontSize: 20, fontWeight: "700", color: "#262626" },
+  verdictBox: { width: "100%", borderRadius: 12, padding: 14, marginTop: 12, marginBottom: 16 },
+  verdictTitle: { fontSize: 16, fontWeight: "700", marginBottom: 4 },
+  verdictBody: { fontSize: 13, lineHeight: 19 },
+  meterTrack: { height: 10, borderRadius: 5, backgroundColor: "#E5E7EB", overflow: "hidden", position: "relative" },
+  meterFill: { height: 10, borderRadius: 5 },
+  meterThreshold: { position: "absolute", left: "50%", top: 0, bottom: 0, width: 2, backgroundColor: "#525252", opacity: 0.6 },
   finishedSubtitle: { fontSize: 14, color: "#737373", marginTop: 8, marginBottom: 24 },
   button: {
     backgroundColor: "#0D9488",
