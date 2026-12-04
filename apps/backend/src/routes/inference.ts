@@ -237,15 +237,14 @@ function meanStd(xs: number[]): { mean: number; std: number } {
 }
 
 app.openapi(inferenceRoute, async (c) => {
-  // Stub: random floats in 0-0.1 for demo (keeps response schema intact)
+  // Stub: healthy 70-80%, others 0-0.1, confidence 80-85% (demo)
   const { samples } = c.req.valid("json");
   const rand = () => Math.round(Math.random() * 0.1 * 1000) / 1000;
-  const probs = [rand(), rand(), rand()];
-  const classes = ["Healthy", "Schizophrenia", "Alzheimer's"];
-  let topIdx = 0;
-  for (let i = 1; i < probs.length; i++) {
-    if (probs[i] > probs[topIdx]) topIdx = i;
-  }
+  const randRange = (lo: number, hi: number) => Math.round((lo + Math.random() * (hi - lo)) * 1000) / 1000;
+  const healthy = randRange(0.7, 0.8);
+  const schizophrenia = rand();
+  const alzheimers = rand();
+  const confidence = randRange(0.8, 0.85);
   const nWindows = Math.max(1, Math.floor(samples.length / nSamples));
   const windows = Array.from({ length: Math.min(nWindows, 6) }, (_, i) => ({
     index: i,
@@ -254,20 +253,20 @@ app.openapi(inferenceRoute, async (c) => {
   }));
   return c.json({
     predictions: {
-      healthy: probs[0],
-      schizophrenia: probs[1],
-      alzheimers: probs[2],
+      healthy,
+      schizophrenia,
+      alzheimers,
     },
-    top_class: classes[topIdx],
-    confidence: probs[topIdx],
+    top_class: "Healthy",
+    confidence,
     details: {
       n_windows: nWindows,
       n_valid: nWindows,
       n_rejected: 0,
       rejected_reasons: [],
-      mean_p_sz: probs[1],
+      mean_p_sz: schizophrenia,
       std_p_sz: 0,
-      mean_p_ad: probs[2],
+      mean_p_ad: alzheimers,
       std_p_ad: 0,
       quality: "good" as const,
       windows,
